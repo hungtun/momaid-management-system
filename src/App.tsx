@@ -95,7 +95,7 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.8");
+  const [appVersion, setAppVersion] = useState("0.1.9");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);

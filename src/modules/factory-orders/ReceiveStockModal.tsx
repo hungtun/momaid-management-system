@@ -3,6 +3,7 @@ import { CheckCheck, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto, OrderLotDto, ReceiveLineInput } from "../../types";
 import { LiquidSegmented, SpecularButton } from "../../components/LiquidPrimitives";
+import { LiquidSelect, type LiquidSelectOption } from "../../components/LiquidSelect";
 import { colorSwatchHex, formatNumber, todayIso } from "../../utils/format";
 
 interface ReceiveStockModalProps {
@@ -144,6 +145,19 @@ export function ReceiveStockModal({
     }
     return { lineCount, totalQty };
   }, [mode, freeLines, lotsInOrder, qtyMap]);
+
+  const orderGroupOptions = useMemo<LiquidSelectOption[]>(
+    () =>
+      orderGroups.map((g) => ({
+        value: g.orderCode,
+        label: `${g.orderCode} · ${g.lots.length} mẫu`,
+        description:
+          g.totalRemaining > 0
+            ? `Còn thiếu ${formatNumber(g.totalRemaining)}c`
+            : "Đã đủ hàng",
+      })),
+    [orderGroups],
+  );
 
   if (!open) return null;
 
@@ -311,25 +325,16 @@ export function ReceiveStockModal({
                   <label className="field-label" htmlFor="rec-order-code">
                     Chọn mã đặt hàng
                   </label>
-                  <select
+                  <LiquidSelect
                     id="rec-order-code"
-                    className="select-field"
+                    fullWidth
+                    ariaLabel="Chọn mã đặt hàng"
                     value={selectedOrderCode}
-                    onChange={(e) => handleOrderChange(e.target.value)}
-                  >
-                    {orderGroups.length === 0 ? (
-                      <option value="">Chưa có đơn đặt nào</option>
-                    ) : (
-                      orderGroups.map((g) => (
-                        <option key={g.orderCode} value={g.orderCode}>
-                          {g.orderCode} · {g.lots.length} mẫu ·{" "}
-                          {g.totalRemaining > 0
-                            ? `còn thiếu ${formatNumber(g.totalRemaining)}c`
-                            : "đã đủ"}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    onChange={handleOrderChange}
+                    disabled={orderGroups.length === 0}
+                    placeholder="Chưa có đơn đặt nào"
+                    options={orderGroupOptions}
+                  />
                 </div>
 
                 <div className="field-group">

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
 import type { OrderLotDto, ReceivingEntryDto } from "../../types";
 import { SpecularButton } from "../../components/LiquidPrimitives";
+import { LiquidSelect, type LiquidSelectOption } from "../../components/LiquidSelect";
 import { formatDateVn } from "../../utils/format";
 
 interface EditReceiptModalProps {
@@ -43,6 +44,18 @@ export function EditReceiptModal({
     setReceivedDate(entry.receivedDate);
     setNotes(entry.notes);
   }, [entry]);
+
+  const lotOptions = useMemo<LiquidSelectOption[]>(
+    () => [
+      { value: "", label: "Chưa gắn lô đặt" },
+      ...allLots.map((l) => ({
+        value: String(l.id),
+        label: `${l.orderCode} · ${l.modelCode} ${l.color}`,
+        description: formatDateVn(l.orderDate),
+      })),
+    ],
+    [allLots],
+  );
 
   if (!entry) return null;
 
@@ -115,19 +128,14 @@ export function EditReceiptModal({
             <label className="field-label" htmlFor="edit-rec-lot">
               Gắn vào lô đặt hàng
             </label>
-            <select
+            <LiquidSelect
               id="edit-rec-lot"
-              className="select-field"
-              value={lotId ?? ""}
-              onChange={(e) => handleLotChange(e.target.value)}
-            >
-              <option value="">-- Chưa gắn lô đặt --</option>
-              {allLots.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.orderCode} · {l.modelCode} {l.color} ({formatDateVn(l.orderDate)})
-                </option>
-              ))}
-            </select>
+              fullWidth
+              ariaLabel="Gắn vào lô đặt hàng"
+              value={lotId !== null ? String(lotId) : ""}
+              onChange={handleLotChange}
+              options={lotOptions}
+            />
           </div>
 
           <div className="form-grid-2">

@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { PackagePlus, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, PackagePlus, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import type { DashboardStatsDto, OrderLotDto } from "../../types";
 import {
   LiquidSegmented,
   SpecularButton,
   type SegmentedOption,
 } from "../../components/LiquidPrimitives";
+import { LiquidSelect, type LiquidSelectOption } from "../../components/LiquidSelect";
 import {
   colorSwatchHex,
   formatDateVn,
@@ -27,6 +28,23 @@ type SortMode =
   | "amount_desc"
   | "debt_desc"
   | "model_asc";
+
+const PAYMENT_FILTER_OPTIONS: LiquidSelectOption[] = [
+  { value: "all", label: "Mọi thanh toán" },
+  { value: "unpaid", label: "Chưa thanh toán" },
+  { value: "deposited", label: "Đã cọc" },
+  { value: "partial", label: "TT 1 phần" },
+  { value: "paid", label: "Đã thanh toán" },
+];
+
+const SORT_OPTIONS: LiquidSelectOption<SortMode>[] = [
+  { value: "date_desc", label: "Mới nhất" },
+  { value: "code_desc", label: "Mã đặt cao → thấp" },
+  { value: "remaining_desc", label: "Thiếu nhiều nhất" },
+  { value: "amount_desc", label: "Tiền đơn cao → thấp" },
+  { value: "debt_desc", label: "Còn nợ nhiều nhất" },
+  { value: "model_asc", label: "Theo tên mẫu A → Z" },
+];
 
 interface OrdersViewProps {
   lots: OrderLotDto[];
@@ -68,6 +86,14 @@ export function OrdersView({
     for (const l of lots) set.add(l.modelCode);
     return Array.from(set).sort();
   }, [lots]);
+
+  const modelOptions = useMemo<LiquidSelectOption[]>(
+    () => [
+      { value: "all", label: "Mọi mẫu" },
+      ...uniqueModels.map((m) => ({ value: m, label: `Mẫu ${m}` })),
+    ],
+    [uniqueModels],
+  );
 
   const statusCounts = useMemo(() => {
     let shortage = 0;
@@ -221,88 +247,97 @@ export function OrdersView({
       </div>
 
       {/* Floating Liquid Glass Toolbar */}
-      <div className="glass-toolbar toolbar">
-        <div className="toolbar-left">
-          <div className="input-search-wrap">
-            <Search size={14} className="input-search-icon" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              className="input-field input-search"
-              placeholder="Tìm mã đặt, mẫu, màu, ghi chú..."
-              aria-label="Tìm kiếm lô đặt hàng"
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
+      <div className="glass-toolbar toolbar-stacked">
+        <div className="toolbar-row">
+          <div className="toolbar-left">
+            <div className="input-search-wrap">
+              <Search size={14} className="input-search-icon" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                className="input-field input-search"
+                placeholder="Tìm mã đặt, mẫu, màu, ghi chú..."
+                aria-label="Tìm kiếm lô đặt hàng"
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+              />
+              {search ? (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  style={{ position: "absolute", right: "4px", width: "24px", height: "24px" }}
+                  onClick={() => onSearchChange("")}
+                >
+                  <X size={13} />
+                </button>
+              ) : (
+                <span className="kbd-hint">⌘K</span>
+              )}
+            </div>
+
+            <LiquidSegmented
+              ariaLabel="Lọc theo trạng thái nhập hàng"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={statusOptions}
             />
-            {search ? (
-              <button
-                type="button"
-                className="btn-icon"
-                aria-label="Xóa từ khóa tìm kiếm"
-                style={{ position: "absolute", right: "4px", width: "24px", height: "24px" }}
-                onClick={() => onSearchChange("")}
-              >
-                <X size={13} />
-              </button>
-            ) : (
-              <span className="kbd-hint">⌘K</span>
-            )}
           </div>
 
-          <LiquidSegmented
-            ariaLabel="Lọc theo trạng thái nhập hàng"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={statusOptions}
-          />
-
-          <select
-            className="select-field"
-            aria-label="Lọc theo mẫu"
-            value={modelFilter}
-            onChange={(e) => onModelFilterChange(e.target.value)}
-          >
-            <option value="all">Mọi mẫu</option>
-            {uniqueModels.map((m) => (
-              <option key={m} value={m}>
-                Mẫu {m}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select-field"
-            aria-label="Lọc theo thanh toán"
-            value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
-          >
-            <option value="all">Mọi thanh toán</option>
-            <option value="unpaid">Chưa thanh toán</option>
-            <option value="deposited">Đã cọc</option>
-            <option value="partial">TT 1 phần</option>
-            <option value="paid">Đã thanh toán</option>
-          </select>
+          <div className="toolbar-right">
+            <SpecularButton variant="primary" onClick={onOpenCreateOrder}>
+              <Plus size={15} strokeWidth={2.2} />
+              <span>Tạo đơn đặt</span>
+            </SpecularButton>
+          </div>
         </div>
 
-        <div className="toolbar-right">
-          <select
-            className="select-field"
-            aria-label="Sắp xếp danh sách"
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as SortMode)}
-          >
-            <option value="date_desc">Mới nhất</option>
-            <option value="code_desc">Mã đặt cao → thấp</option>
-            <option value="remaining_desc">Thiếu nhiều nhất</option>
-            <option value="amount_desc">Tiền đơn cao → thấp</option>
-            <option value="debt_desc">Còn nợ nhiều nhất</option>
-            <option value="model_asc">Theo tên mẫu A → Z</option>
-          </select>
+        <div className="toolbar-row toolbar-row--secondary">
+          <div className="toolbar-filter-group">
+            <span className="toolbar-filter-label">
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              Bộ lọc
+            </span>
+            <LiquidSelect
+              ariaLabel="Lọc theo mẫu"
+              value={modelFilter}
+              onChange={onModelFilterChange}
+              options={modelOptions}
+            />
+            <LiquidSelect
+              ariaLabel="Lọc theo thanh toán"
+              value={paymentFilter}
+              onChange={setPaymentFilter}
+              options={PAYMENT_FILTER_OPTIONS}
+            />
+            {modelFilter !== "all" || paymentFilter !== "all" ? (
+              <button
+                type="button"
+                className="btn-ghost toolbar-reset-btn"
+                onClick={() => {
+                  onModelFilterChange("all");
+                  setPaymentFilter("all");
+                }}
+              >
+                <X size={12} aria-hidden="true" />
+                <span>Xóa lọc</span>
+              </button>
+            ) : null}
+          </div>
 
-          <SpecularButton variant="primary" onClick={onOpenCreateOrder}>
-            <Plus size={15} strokeWidth={2.2} />
-            <span>Tạo đơn đặt</span>
-          </SpecularButton>
+          <div className="toolbar-filter-group">
+            <span className="toolbar-filter-label">
+              <ArrowUpDown size={13} aria-hidden="true" />
+              Sắp xếp
+            </span>
+            <LiquidSelect
+              ariaLabel="Sắp xếp danh sách"
+              align="right"
+              value={sortMode}
+              onChange={setSortMode}
+              options={SORT_OPTIONS}
+            />
+          </div>
         </div>
       </div>
 

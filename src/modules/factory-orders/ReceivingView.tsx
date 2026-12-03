@@ -4,6 +4,7 @@ import { Edit3, Link2, Plus, Search, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { ReceivingEntryDto } from "../../types";
 import { SpecularButton } from "../../components/LiquidPrimitives";
+import { LiquidSelect, type LiquidSelectOption } from "../../components/LiquidSelect";
 import { colorSwatchHex, formatDateVn, formatNumber } from "../../utils/format";
 
 interface ReceivingViewProps {
@@ -31,6 +32,14 @@ export function ReceivingView({
     for (const e of entries) s.add(e.modelCode);
     return Array.from(s).sort();
   }, [entries]);
+
+  const modelOptions = useMemo<LiquidSelectOption[]>(
+    () => [
+      { value: "all", label: "Mọi mẫu" },
+      ...uniqueModels.map((m) => ({ value: m, label: `Mẫu ${m}` })),
+    ],
+    [uniqueModels],
+  );
 
   const unlinkedCount = useMemo(
     () => entries.filter((e) => e.lotId === null).length,
@@ -98,19 +107,12 @@ export function ReceivingView({
             ) : null}
           </div>
 
-          <select
-            className="select-field"
-            aria-label="Lọc mẫu nhập hàng"
+          <LiquidSelect
+            ariaLabel="Lọc mẫu nhập hàng"
             value={modelFilter}
-            onChange={(e) => setModelFilter(e.target.value)}
-          >
-            <option value="all">Mọi mẫu</option>
-            {uniqueModels.map((m) => (
-              <option key={m} value={m}>
-                Mẫu {m}
-              </option>
-            ))}
-          </select>
+            onChange={setModelFilter}
+            options={modelOptions}
+          />
 
           <button
             type="button"

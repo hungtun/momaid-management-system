@@ -4,6 +4,7 @@ import { api } from "../../api";
 import type { CatalogOptionsDto, CreateLotItemInput, PaymentStatus } from "../../types";
 import { ColorInput } from "../../components/ColorInput";
 import { SpecularButton } from "../../components/LiquidPrimitives";
+import { LiquidSelect, type LiquidSelectOption } from "../../components/LiquidSelect";
 import { ModelCombobox } from "../../components/ModelCombobox";
 import {
   DEFAULT_VAT_RATE,
@@ -13,6 +14,13 @@ import {
   parseVndInput,
   todayIso,
 } from "../../utils/format";
+
+const PAYMENT_STATUS_OPTIONS: LiquidSelectOption<PaymentStatus>[] = [
+  { value: "unpaid", label: "Chưa thanh toán" },
+  { value: "deposited", label: "Đã cọc" },
+  { value: "partial", label: "Thanh toán 1 phần" },
+  { value: "paid", label: "Đã thanh toán" },
+];
 
 interface CreateOrderModalProps {
   open: boolean;
@@ -387,19 +395,14 @@ export function CreateOrderModal({
                   <label className="field-label" htmlFor={`p-${idx}`}>
                     Thanh toán
                   </label>
-                  <select
+                  <LiquidSelect
                     id={`p-${idx}`}
-                    className="select-field"
+                    fullWidth
+                    ariaLabel="Thanh toán"
                     value={item.paymentStatus}
-                    onChange={(e) =>
-                      updateItem(idx, { paymentStatus: e.target.value as PaymentStatus })
-                    }
-                  >
-                    <option value="unpaid">Chưa thanh toán</option>
-                    <option value="deposited">Đã cọc</option>
-                    <option value="partial">Thanh toán 1 phần</option>
-                    <option value="paid">Đã thanh toán</option>
-                  </select>
+                    onChange={(next) => updateItem(idx, { paymentStatus: next })}
+                    options={PAYMENT_STATUS_OPTIONS}
+                  />
                 </div>
               </div>
 
