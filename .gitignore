@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/seed_data/
+.DS_Store
+.vercel/
+website/.vercel/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

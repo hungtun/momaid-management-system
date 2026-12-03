@@ -1,0 +1,812 @@
+use crate::db::{now_iso, AppError, AppResult};
+use crate::factory_orders::csv_import::{norm_code, norm_color, norm_model, norm_size, size_sort_order};
+use crate::factory_orders::models::{
+    AnomalyDto, BatchReceiveInput, CatalogOptionsDto, CatalogSummaryDto, CreateBatchOrderInput,
+    DashboardStatsDto, OrderLotDto, OrderSizeDto, PatchLotStatusInput, ReceivingEntryDto,
+    UpdateLotInput, UpdateReceivingInput,
+};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::{BTreeSet, HashMap};
+
+pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
+    // 1. Load all receiving sums per (lot_id, UPPER(size)) + count per lot_id
+    let mut received_map: HashMap<(i64, String), (String, i64)> = HashMap::new();
+    let mut rec_count_map: HashMap<i64, i64> = HashMap::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT lot_id, size, SUM(qty_received), COUNT(*)
+             FROM receiving_entries
+             WHERE lot_id IS NOT NULL
+             GROUP BY lot_id, UPPER(size)",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })?;
+        for r in rows {
+            let (lid, sz, qty, cnt) = r?;
+            received_map.insert((lid, sz.to_uppercase()), (sz, qty));
+            *rec_count_map.entry(lid).or_insert(0) += cnt;
+        }
+    }
+
+    // 2. Load ordered sizes grouped by lot_id
+    let mut sizes_by_lot: HashMap<i64, Vec<OrderSizeDto>> = HashMap::new();
+    let mut seen_sizes_by_lot: HashMap<i64, std::collections::HashSet<String>> = HashMap::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT id, lot_id, size, qty_ordered, sheet_received_snapshot, sort_order
+             FROM order_sizes
+             ORDER BY sort_order ASC, id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, Option<i64>>(4)?,
+                row.get::<_, i64>(5)?,
+            ))
+        })?;
+        for r in rows {
+            let (id, lid, size, qty_ordered, snap, sort_order) = r?;
+            let upper = size.to_uppercase();
+            seen_sizes_by_lot.entry(lid).or_default().insert(upper.clone());
+            let qty_received = received_map.get(&(lid, upper)).map(|v| v.1).unwrap_or(0);
+            let qty_remaining = qty_ordered - qty_received;
+            sizes_by_lot.entry(lid).or_default().push(OrderSizeDto {
+                id,
+                size,
+                qty_ordered,
+                qty_received,
+                qty_remaining,
+                sheet_received_snapshot: snap,
+                sort_order,
+                is_extra_size: false,
+            });
+        }
+    }
+
+    // Include any received sizes that were not part of ordered sizes so stock is never hidden
+    for ((lid, upper), (orig_sz, qty_received)) in &received_map {
+        let already_has = seen_sizes_by_lot
+            .get(lid)
+            .map(|set| set.contains(upper))
+            .unwrap_or(false);
+        if !already_has && *qty_received != 0 {
+            sizes_by_lot.entry(*lid).or_default().push(OrderSizeDto {
+                id: -(*lid * 1000 + size_sort_order(orig_sz)),
+                size: orig_sz.clone(),
+                qty_ordered: 0,
+                qty_received: *qty_received,
+                qty_remaining: -*qty_received,
+                sheet_received_snapshot: None,
+                sort_order: size_sort_order(orig_sz) + 200,
+                is_extra_size: true,
+            });
+        }
+    }
+
+    // 3. Load lots
+    let mut stmt = conn.prepare(
+        "SELECT id, order_code, order_date, model_code, color, is_done, payment_status, notes, updated_at
+         FROM order_lots
+         ORDER BY order_date DESC, id DESC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, i64>(5)? != 0,
+            row.get::<_, String>(6)?,
+            row.get::<_, String>(7)?,
+            row.get::<_, String>(8)?,
+        ))
+    })?;
+
+    let mut result = Vec::new();
+    for r in rows {
+        let (id, order_code, order_date, model_code, color, is_done, payment_status, notes, updated_at) = r?;
+        let mut sizes = sizes_by_lot.remove(&id).unwrap_or_default();
+        sizes.sort_by_key(|s| (s.sort_order, s.id));
+
+        let total_ordered: i64 = sizes.iter().map(|s| s.qty_ordered).sum();
+        let total_received: i64 = sizes.iter().map(|s| s.qty_received).sum();
+        let total_remaining: i64 = total_ordered - total_received;
+
+        let has_short_size = sizes.iter().any(|s| s.qty_remaining > 0);
+        let has_over_size = sizes.iter().any(|s| s.qty_remaining < 0);
+        let has_size_imbalance = has_short_size && has_over_size;
+
+        let fulfillment_status = if is_done {
+            "done".to_string()
+        } else if total_received == 0 && total_ordered > 0 {
+            "not_started".to_string()
+        } else if total_remaining > 0 {
+            "partial".to_string()
+        } else if total_remaining < 0 || has_over_size {
+            "over".to_string()
+        } else {
+            "complete".to_string()
+        };
+
+        let receiving_count = rec_count_map.get(&id).copied().unwrap_or(0);
+
+        result.push(OrderLotDto {
+            id,
+            order_code,
+            order_date,
+            model_code,
+            color,
+            is_done,
+            payment_status,
+            notes,
+            sizes,
+            total_ordered,
+            total_received,
+            total_remaining,
+            fulfillment_status,
+            receiving_count,
+            has_size_imbalance,
+            updated_at,
+        });
+    }
+
+    Ok(result)
+}
+
+pub fn get_dashboard_stats(conn: &Connection) -> AppResult<DashboardStatsDto> {
+    let lots = list_order_lots(conn)?;
+    let total_lots = lots.len() as i64;
+    let unique_order_codes = lots
+        .iter()
+        .map(|l| norm_code(&l.order_code))
+        .collect::<std::collections::HashSet<_>>()
+        .len() as i64;
+    let total_ordered = lots.iter().map(|l| l.total_ordered).sum();
+    let total_received = lots.iter().map(|l| l.total_received).sum();
+    let total_remaining = lots.iter().map(|l| l.total_remaining).sum();
+    let shortage_lots = lots
+        .iter()
+        .filter(|l| !l.is_done && l.total_remaining > 0)
+        .count() as i64;
+    let completed_lots = lots
+        .iter()
+        .filter(|l| l.is_done || (l.total_remaining <= 0 && !l.has_size_imbalance))
+        .count() as i64;
+    let unpaid_lots = lots
+        .iter()
+        .filter(|l| l.payment_status != "paid")
+        .count() as i64;
+    let size_imbalance_lots = lots.iter().filter(|l| l.has_size_imbalance).count() as i64;
+
+    let unlinked_receipts: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM receiving_entries WHERE lot_id IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    let open_anomalies: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM import_anomalies WHERE resolved = 0",
+        [],
+        |r| r.get(0),
+    )?;
+
+    Ok(DashboardStatsDto {
+        total_lots,
+        unique_order_codes,
+        total_ordered,
+        total_received,
+        total_remaining,
+        shortage_lots,
+        completed_lots,
+        unpaid_lots,
+        unlinked_receipts,
+        open_anomalies,
+        size_imbalance_lots,
+    })
+}
+
+pub fn get_next_order_code(conn: &Connection) -> AppResult<String> {
+    let mut stmt = conn.prepare("SELECT DISTINCT order_code FROM order_lots")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut max_num = 0i64;
+    for r in rows {
+        let code = r?;
+        let lower = code.trim().to_lowercase();
+        if let Some(rest) = lower.strip_prefix("mm") {
+            if let Ok(num) = rest.trim().parse::<i64>() {
+                if num > max_num {
+                    max_num = num;
+                }
+            }
+        }
+    }
+    Ok(format!("mm{}", max_num + 1))
+}
+
+pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
+    let mut models = BTreeSet::new();
+    let mut colors = BTreeSet::new();
+    let mut codes = BTreeSet::new();
+
+    let mut stmt = conn.prepare("SELECT order_code, model_code, color FROM order_lots")?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for r in rows {
+        let (code, model, color) = r?;
+        if !code.trim().is_empty() {
+            codes.insert(code);
+        }
+        if !model.trim().is_empty() {
+            models.insert(model);
+        }
+        if !color.trim().is_empty() {
+            colors.insert(color);
+        }
+    }
+
+    Ok(CatalogOptionsDto {
+        model_codes: models.into_iter().collect(),
+        colors: colors.into_iter().collect(),
+        order_codes: codes.into_iter().collect(),
+    })
+}
+
+pub fn create_batch_order(
+    conn: &mut Connection,
+    input: CreateBatchOrderInput,
+) -> AppResult<Vec<i64>> {
+    let order_code = input.order_code.trim().to_string();
+    let order_date = input.order_date.trim().to_string();
+    if order_code.is_empty() {
+        return Err(AppError::Validation("Mã đặt không được để trống.".to_string()));
+    }
+    if order_date.is_empty() {
+        return Err(AppError::Validation("Ngày đặt không được để trống.".to_string()));
+    }
+    if input.items.is_empty() {
+        return Err(AppError::Validation("Cần ít nhất 1 mẫu đặt hàng.".to_string()));
+    }
+
+    let ts = now_iso();
+    let tx = conn.transaction()?;
+    let mut created_ids = Vec::new();
+
+    for item in input.items {
+        let model_code = norm_model(&item.model_code);
+        let color = item.color.trim().to_string();
+        if model_code.is_empty() || color.is_empty() {
+            return Err(AppError::Validation(
+                "Mẫu và màu không được để trống.".to_string(),
+            ));
+        }
+
+        let valid_sizes: Vec<(String, i64)> = item
+            .sizes
+            .into_iter()
+            .filter(|s| !s.size.trim().is_empty() && s.qty_ordered > 0)
+            .map(|s| (norm_size(&s.size), s.qty_ordered))
+            .collect();
+
+        if valid_sizes.is_empty() {
+            return Err(AppError::Validation(format!(
+                "Mẫu {} {} cần ít nhất 1 size có số lượng > 0.",
+                model_code, color
+            )));
+        }
+
+        // Prevent duplicate (order_code, model_code, color)
+        let dup_exists: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM order_lots WHERE LOWER(order_code) = ?1 AND UPPER(model_code) = ?2 AND LOWER(color) = ?3",
+                params![norm_code(&order_code), model_code, norm_color(&color)],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if dup_exists.is_some() {
+            return Err(AppError::Validation(format!(
+                "Lô {} · {} {} đã tồn tại. Vui lòng chỉnh sửa lô hiện có.",
+                order_code, model_code, color
+            )));
+        }
+
+        let pay = if item.payment_status.trim().is_empty() {
+            "unpaid".to_string()
+        } else {
+            item.payment_status.trim().to_string()
+        };
+
+        tx.execute(
+            "INSERT INTO order_lots (order_code, order_date, model_code, color, is_done, payment_status, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8)",
+            params![order_code, order_date, model_code, color, pay, item.notes.trim(), ts, ts],
+        )?;
+        let lot_id = tx.last_insert_rowid();
+
+        let mut seen = std::collections::HashSet::new();
+        for (sz, qty) in valid_sizes {
+            if !seen.insert(sz.to_uppercase()) {
+                return Err(AppError::Validation(format!(
+                    "Size \"{}\" bị trùng trong mẫu {} {}.",
+                    sz, model_code, color
+                )));
+            }
+            tx.execute(
+                "INSERT INTO order_sizes (lot_id, size, qty_ordered, sheet_received_snapshot, sort_order)
+                 VALUES (?1, ?2, ?3, NULL, ?4)",
+                params![lot_id, sz, qty, size_sort_order(&sz)],
+            )?;
+        }
+
+        created_ids.push(lot_id);
+    }
+
+    tx.commit()?;
+    Ok(created_ids)
+}
+
+pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResult<()> {
+    let order_code = input.order_code.trim().to_string();
+    let order_date = input.order_date.trim().to_string();
+    let model_code = norm_model(&input.model_code);
+    let color = input.color.trim().to_string();
+    if order_code.is_empty() || model_code.is_empty() || color.is_empty() {
+        return Err(AppError::Validation(
+            "Mã đặt, mẫu và màu không được để trống.".to_string(),
+        ));
+    }
+
+    let valid_sizes: Vec<(String, i64)> = input
+        .sizes
+        .into_iter()
+        .filter(|s| !s.size.trim().is_empty() && s.qty_ordered >= 0)
+        .map(|s| (norm_size(&s.size), s.qty_ordered))
+        .collect();
+    if valid_sizes.is_empty() {
+        return Err(AppError::Validation("Cần ít nhất 1 size.".to_string()));
+    }
+
+    let ts = now_iso();
+    let tx = conn.transaction()?;
+
+    let updated = tx.execute(
+        "UPDATE order_lots
+         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, is_done = ?5, payment_status = ?6, notes = ?7, updated_at = ?8
+         WHERE id = ?9",
+        params![
+            order_code,
+            order_date,
+            model_code,
+            color,
+            if input.is_done { 1 } else { 0 },
+            input.payment_status.trim(),
+            input.notes.trim(),
+            ts,
+            input.id
+        ],
+    )?;
+    if updated == 0 {
+        return Err(AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()));
+    }
+
+    // Keep linked receiving entries synchronized with lot metadata
+    tx.execute(
+        "UPDATE receiving_entries SET order_code = ?1, model_code = ?2, color = ?3 WHERE lot_id = ?4",
+        params![order_code, model_code, color, input.id],
+    )?;
+
+    tx.execute("DELETE FROM order_sizes WHERE lot_id = ?1", params![input.id])?;
+    let mut seen = std::collections::HashSet::new();
+    for (idx, (sz, qty)) in valid_sizes.into_iter().enumerate() {
+        if !seen.insert(sz.to_uppercase()) {
+            return Err(AppError::Validation(format!("Size \"{}\" bị trùng.", sz)));
+        }
+        tx.execute(
+            "INSERT INTO order_sizes (lot_id, size, qty_ordered, sheet_received_snapshot, sort_order)
+             VALUES (?1, ?2, ?3, NULL, ?4)",
+            params![input.id, sz, qty, size_sort_order(&sz).min(90) + idx as i64],
+        )?;
+    }
+
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppResult<()> {
+    let ts = now_iso();
+    let current: Option<(i64, String, String)> = conn
+        .query_row(
+            "SELECT is_done, payment_status, notes FROM order_lots WHERE id = ?1",
+            params![input.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+
+    let (cur_done, cur_pay, cur_notes) =
+        current.ok_or_else(|| AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()))?;
+
+    let next_done = input.is_done.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_done);
+    let next_pay = input.payment_status.unwrap_or(cur_pay);
+    let next_notes = input.notes.unwrap_or(cur_notes);
+
+    conn.execute(
+        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, notes = ?3, updated_at = ?4 WHERE id = ?5",
+        params![next_done, next_pay, next_notes, ts, input.id],
+    )?;
+    Ok(())
+}
+
+pub fn delete_order_lot(conn: &Connection, lot_id: i64) -> AppResult<()> {
+    let deleted = conn.execute("DELETE FROM order_lots WHERE id = ?1", params![lot_id])?;
+    if deleted == 0 {
+        return Err(AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()));
+    }
+    Ok(())
+}
+
+pub fn list_receiving_entries(
+    conn: &Connection,
+    lot_id: Option<i64>,
+    unlinked_only: bool,
+) -> AppResult<Vec<ReceivingEntryDto>> {
+    let mut sql = "SELECT id, lot_id, order_code, model_code, color, size, qty_received, received_date, notes, created_at FROM receiving_entries".to_string();
+    let mut clauses = Vec::new();
+    if lot_id.is_some() {
+        clauses.push("lot_id = ?1");
+    } else if unlinked_only {
+        clauses.push("lot_id IS NULL");
+    }
+    if !clauses.is_empty() {
+        sql.push_str(" WHERE ");
+        sql.push_str(&clauses.join(" AND "));
+    }
+    sql.push_str(" ORDER BY received_date DESC, id DESC");
+
+    let mut stmt = conn.prepare(&sql)?;
+    let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ReceivingEntryDto> {
+        Ok(ReceivingEntryDto {
+            id: row.get(0)?,
+            lot_id: row.get(1)?,
+            order_code: row.get(2)?,
+            model_code: row.get(3)?,
+            color: row.get(4)?,
+            size: row.get(5)?,
+            qty_received: row.get(6)?,
+            received_date: row.get(7)?,
+            notes: row.get(8)?,
+            created_at: row.get(9)?,
+        })
+    };
+
+    let mut entries = Vec::new();
+    if let Some(lid) = lot_id {
+        let rows = stmt.query_map(params![lid], map_row)?;
+        for r in rows {
+            entries.push(r?);
+        }
+    } else {
+        let rows = stmt.query_map([], map_row)?;
+        for r in rows {
+            entries.push(r?);
+        }
+    }
+    Ok(entries)
+}
+
+pub fn create_receiving_batch(
+    conn: &mut Connection,
+    input: BatchReceiveInput,
+) -> AppResult<Vec<i64>> {
+    let received_date = input.received_date.trim().to_string();
+    if received_date.is_empty() {
+        return Err(AppError::Validation("Ngày nhập không được để trống.".to_string()));
+    }
+    if input.lines.is_empty() {
+        return Err(AppError::Validation("Cần ít nhất 1 dòng nhập hàng.".to_string()));
+    }
+
+    let ts = now_iso();
+    let tx = conn.transaction()?;
+    let mut ids = Vec::new();
+
+    for line in input.lines {
+        if line.qty_received == 0 {
+            continue;
+        }
+        let mut resolved_lot_id = line.lot_id;
+        let mut order_code = line.order_code.trim().to_string();
+        let mut model_code = norm_model(&line.model_code);
+        let mut color = line.color.trim().to_string();
+        let size = norm_size(&line.size);
+
+        if let Some(lid) = resolved_lot_id {
+            let lot_meta: Option<(String, String, String)> = tx
+                .query_row(
+                    "SELECT order_code, model_code, color FROM order_lots WHERE id = ?1",
+                    params![lid],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((lc, lm, lcol)) = lot_meta {
+                order_code = lc;
+                model_code = lm;
+                color = lcol;
+            } else {
+                return Err(AppError::NotFound("Không tìm thấy lô đặt hàng được chọn.".to_string()));
+            }
+        } else if !order_code.is_empty() && !model_code.is_empty() && !color.is_empty() {
+            resolved_lot_id = tx
+                .query_row(
+                    "SELECT id FROM order_lots WHERE LOWER(order_code) = ?1 AND UPPER(model_code) = ?2 AND LOWER(color) = ?3",
+                    params![norm_code(&order_code), model_code, norm_color(&color)],
+                    |r| r.get(0),
+                )
+                .optional()?;
+        }
+
+        if model_code.is_empty() || color.is_empty() || size.is_empty() {
+            return Err(AppError::Validation(
+                "Mẫu, màu và size không được để trống.".to_string(),
+            ));
+        }
+
+        tx.execute(
+            "INSERT INTO receiving_entries (lot_id, order_code, model_code, color, size, qty_received, received_date, notes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                resolved_lot_id,
+                order_code,
+                model_code,
+                color,
+                size,
+                line.qty_received,
+                received_date,
+                line.notes.trim(),
+                ts
+            ],
+        )?;
+        let rec_id = tx.last_insert_rowid();
+        ids.push(rec_id);
+
+        if let Some(lid) = resolved_lot_id {
+            tx.execute(
+                "UPDATE order_lots SET updated_at = ?1 WHERE id = ?2",
+                params![ts, lid],
+            )?;
+        }
+    }
+
+    if ids.is_empty() {
+        return Err(AppError::Validation(
+            "Cần ít nhất 1 dòng có số lượng khác 0.".to_string(),
+        ));
+    }
+
+    tx.commit()?;
+    Ok(ids)
+}
+
+pub fn update_receiving_entry(
+    conn: &mut Connection,
+    input: UpdateReceivingInput,
+) -> AppResult<()> {
+    let ts = now_iso();
+    let tx = conn.transaction()?;
+
+    let mut order_code = input.order_code.trim().to_string();
+    let mut model_code = norm_model(&input.model_code);
+    let mut color = input.color.trim().to_string();
+    let size = norm_size(&input.size);
+
+    if let Some(lid) = input.lot_id {
+        let lot_meta: Option<(String, String, String)> = tx
+            .query_row(
+                "SELECT order_code, model_code, color FROM order_lots WHERE id = ?1",
+                params![lid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        if let Some((lc, lm, lcol)) = lot_meta {
+            order_code = lc;
+            model_code = lm;
+            color = lcol;
+        }
+    }
+
+    let updated = tx.execute(
+        "UPDATE receiving_entries
+         SET lot_id = ?1, order_code = ?2, model_code = ?3, color = ?4, size = ?5, qty_received = ?6, received_date = ?7, notes = ?8
+         WHERE id = ?9",
+        params![
+            input.lot_id,
+            order_code,
+            model_code,
+            color,
+            size,
+            input.qty_received,
+            input.received_date.trim(),
+            input.notes.trim(),
+            input.id
+        ],
+    )?;
+
+    if updated == 0 {
+        return Err(AppError::NotFound("Không tìm thấy phiếu nhập hàng.".to_string()));
+    }
+
+    if input.lot_id.is_some() {
+        // Resolve unlinked anomalies tied to this receiving row
+        tx.execute(
+            "UPDATE import_anomalies SET resolved = 1 WHERE receiving_id = ?1 AND kind IN ('unlinked_receipt', 'unknown_lot_ref')",
+            params![input.id],
+        )?;
+    }
+    if !input.received_date.trim().is_empty() {
+        tx.execute(
+            "UPDATE import_anomalies SET resolved = 1 WHERE receiving_id = ?1 AND kind = 'missing_date'",
+            params![input.id],
+        )?;
+    }
+
+    if let Some(lid) = input.lot_id {
+        tx.execute(
+            "UPDATE order_lots SET updated_at = ?1 WHERE id = ?2",
+            params![ts, lid],
+        )?;
+    }
+
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn delete_receiving_entry(conn: &Connection, id: i64) -> AppResult<()> {
+    let deleted = conn.execute("DELETE FROM receiving_entries WHERE id = ?1", params![id])?;
+    if deleted == 0 {
+        return Err(AppError::NotFound("Không tìm thấy phiếu nhập hàng.".to_string()));
+    }
+    Ok(())
+}
+
+pub fn list_anomalies(conn: &Connection, include_resolved: bool) -> AppResult<Vec<AnomalyDto>> {
+    let sql = if include_resolved {
+        "SELECT id, kind, severity, summary, details, lot_id, receiving_id, resolved, created_at
+         FROM import_anomalies
+         ORDER BY resolved ASC, id ASC"
+    } else {
+        "SELECT id, kind, severity, summary, details, lot_id, receiving_id, resolved, created_at
+         FROM import_anomalies
+         WHERE resolved = 0
+         ORDER BY id ASC"
+    };
+
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |row| {
+        Ok(AnomalyDto {
+            id: row.get(0)?,
+            kind: row.get(1)?,
+            severity: row.get(2)?,
+            summary: row.get(3)?,
+            details: row.get(4)?,
+            lot_id: row.get(5)?,
+            receiving_id: row.get(6)?,
+            resolved: row.get::<_, i64>(7)? != 0,
+            created_at: row.get(8)?,
+        })
+    })?;
+
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn resolve_anomaly(conn: &Connection, anomaly_id: i64, resolved: bool) -> AppResult<()> {
+    conn.execute(
+        "UPDATE import_anomalies SET resolved = ?1 WHERE id = ?2",
+        params![if resolved { 1 } else { 0 }, anomaly_id],
+    )?;
+    Ok(())
+}
+
+pub fn fix_duplicate_size(
+    conn: &mut Connection,
+    lot_id: i64,
+    old_size: &str,
+    new_size: &str,
+) -> AppResult<()> {
+    let clean_new = norm_size(new_size);
+    if clean_new.is_empty() {
+        return Err(AppError::Validation("Tên size mới không hợp lệ.".to_string()));
+    }
+    let tx = conn.transaction()?;
+    let exists: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM order_sizes WHERE lot_id = ?1 AND UPPER(size) = ?2",
+            params![lot_id, clean_new.to_uppercase()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if exists.is_some() {
+        return Err(AppError::Validation(format!(
+            "Size \"{}\" đã có trong lô này.",
+            clean_new
+        )));
+    }
+
+    let updated = tx.execute(
+        "UPDATE order_sizes SET size = ?1, sort_order = ?2 WHERE lot_id = ?3 AND size = ?4",
+        params![clean_new, size_sort_order(&clean_new), lot_id, old_size],
+    )?;
+    if updated == 0 {
+        return Err(AppError::NotFound("Không tìm thấy dòng size cần sửa.".to_string()));
+    }
+
+    tx.execute(
+        "UPDATE import_anomalies SET resolved = 1 WHERE lot_id = ?1 AND kind = 'duplicate_size'",
+        params![lot_id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn get_catalog_summary(conn: &Connection) -> AppResult<Vec<CatalogSummaryDto>> {
+    let lots = list_order_lots(conn)?;
+    let mut grouped: HashMap<(String, String), CatalogSummaryDto> = HashMap::new();
+
+    for lot in lots {
+        let key = (lot.model_code.clone(), lot.color.clone());
+        let entry = grouped.entry(key).or_insert_with(|| CatalogSummaryDto {
+            model_code: lot.model_code.clone(),
+            color: lot.color.clone(),
+            lot_count: 0,
+            total_ordered: 0,
+            total_received: 0,
+            total_remaining: 0,
+            last_order_date: lot.order_date.clone(),
+        });
+        entry.lot_count += 1;
+        entry.total_ordered += lot.total_ordered;
+        entry.total_received += lot.total_received;
+        entry.total_remaining += lot.total_remaining;
+        if lot.order_date > entry.last_order_date {
+            entry.last_order_date = lot.order_date.clone();
+        }
+    }
+
+    let mut out: Vec<CatalogSummaryDto> = grouped.into_values().collect();
+    out.sort_by(|a, b| {
+        a.model_code
+            .cmp(&b.model_code)
+            .then_with(|| a.color.cmp(&b.color))
+    });
+    Ok(out)
+}
+
+pub fn clear_all_data(conn: &mut Connection) -> AppResult<()> {
+    let tx = conn.transaction()?;
+    tx.execute_batch(
+        "
+        DELETE FROM import_anomalies;
+        DELETE FROM receiving_entries;
+        DELETE FROM order_sizes;
+        DELETE FROM order_lots;
+        DELETE FROM app_meta;
+        ",
+    )?;
+    tx.commit()?;
+    Ok(())
+}

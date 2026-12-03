@@ -1,0 +1,189 @@
+export type PaymentStatus = "unpaid" | "deposited" | "partial" | "paid";
+
+export type FulfillmentStatus =
+  | "done"
+  | "complete"
+  | "partial"
+  | "not_started"
+  | "over";
+
+export interface OrderSizeDto {
+  id: number;
+  size: string;
+  qtyOrdered: number;
+  qtyReceived: number;
+  qtyRemaining: number;
+  sheetReceivedSnapshot: number | null;
+  sortOrder: number;
+  isExtraSize: boolean;
+}
+
+export interface OrderLotDto {
+  id: number;
+  orderCode: string;
+  orderDate: string;
+  modelCode: string;
+  color: string;
+  isDone: boolean;
+  paymentStatus: PaymentStatus;
+  notes: string;
+  sizes: OrderSizeDto[];
+  totalOrdered: number;
+  totalReceived: number;
+  totalRemaining: number;
+  fulfillmentStatus: FulfillmentStatus;
+  receivingCount: number;
+  hasSizeImbalance: boolean;
+  updatedAt: string;
+}
+
+export interface ReceivingEntryDto {
+  id: number;
+  lotId: number | null;
+  orderCode: string;
+  modelCode: string;
+  color: string;
+  size: string;
+  qtyReceived: number;
+  receivedDate: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface AnomalyDto {
+  id: number;
+  kind:
+    | "duplicate_size"
+    | "unlinked_receipt"
+    | "unknown_lot_ref"
+    | "sheet_mismatch"
+    | "missing_date"
+    | string;
+  severity: "warning" | "info" | string;
+  summary: string;
+  details: string;
+  lotId: number | null;
+  receivingId: number | null;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface DashboardStatsDto {
+  totalLots: number;
+  uniqueOrderCodes: number;
+  totalOrdered: number;
+  totalReceived: number;
+  totalRemaining: number;
+  shortageLots: number;
+  completedLots: number;
+  unpaidLots: number;
+  unlinkedReceipts: number;
+  openAnomalies: number;
+  sizeImbalanceLots: number;
+}
+
+export interface CatalogSummaryDto {
+  modelCode: string;
+  color: string;
+  lotCount: number;
+  totalOrdered: number;
+  totalReceived: number;
+  totalRemaining: number;
+  lastOrderDate: string;
+}
+
+export interface CatalogOptionsDto {
+  modelCodes: string[];
+  colors: string[];
+  orderCodes: string[];
+}
+
+export interface ImportPreviewDto {
+  orderRowsParsed: number;
+  orderLotsCount: number;
+  receivingRowsParsed: number;
+  duplicateSizeWarnings: number;
+  unlinkedReceiptWarnings: number;
+  unknownLotWarnings: number;
+  missingDateWarnings: number;
+  sampleWarnings: string[];
+}
+
+export interface ImportResultDto {
+  orderLotsImported: number;
+  orderSizesImported: number;
+  receivingEntriesImported: number;
+  anomaliesDetected: number;
+}
+
+export interface SizeInput {
+  size: string;
+  qtyOrdered: number;
+}
+
+export interface CreateLotItemInput {
+  modelCode: string;
+  color: string;
+  paymentStatus: PaymentStatus;
+  notes: string;
+  sizes: SizeInput[];
+}
+
+export interface CreateBatchOrderInput {
+  orderCode: string;
+  orderDate: string;
+  items: CreateLotItemInput[];
+}
+
+export interface UpdateLotInput {
+  id: number;
+  orderCode: string;
+  orderDate: string;
+  modelCode: string;
+  color: string;
+  isDone: boolean;
+  paymentStatus: PaymentStatus;
+  notes: string;
+  sizes: SizeInput[];
+}
+
+export interface PatchLotStatusInput {
+  id: number;
+  isDone?: boolean;
+  paymentStatus?: PaymentStatus;
+  notes?: string;
+}
+
+export interface ReceiveLineInput {
+  lotId: number | null;
+  orderCode: string;
+  modelCode: string;
+  color: string;
+  size: string;
+  qtyReceived: number;
+  notes: string;
+}
+
+export interface BatchReceiveInput {
+  receivedDate: string;
+  lines: ReceiveLineInput[];
+}
+
+export interface UpdateReceivingInput {
+  id: number;
+  lotId: number | null;
+  orderCode: string;
+  modelCode: string;
+  color: string;
+  size: string;
+  qtyReceived: number;
+  receivedDate: string;
+  notes: string;
+}
+
+export interface ExportRequest {
+  format: "xlsx" | "orders_csv" | "receiving_csv";
+  outputPath: string;
+  lotIds?: number[];
+  receivingIds?: number[];
+}

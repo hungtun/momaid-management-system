@@ -1,0 +1,91 @@
+import type { OrderLotDto, PaymentStatus } from "../types";
+
+const numFmt = new Intl.NumberFormat("vi-VN");
+
+export function formatNumber(n: number): string {
+  return numFmt.format(n);
+}
+
+export function formatDateVn(iso: string): string {
+  if (!iso) return "Chưa có ngày";
+  const parts = iso.split("-");
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return iso;
+}
+
+export function todayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function paymentLabel(status: PaymentStatus | string): string {
+  switch (status) {
+    case "paid":
+      return "Đã thanh toán";
+    case "partial":
+      return "Thanh toán 1 phần";
+    case "deposited":
+      return "Đã cọc";
+    default:
+      return "Chưa thanh toán";
+  }
+}
+
+export function paymentBadgeClass(status: PaymentStatus | string): string {
+  switch (status) {
+    case "paid":
+      return "badge badge-green";
+    case "partial":
+    case "deposited":
+      return "badge badge-amber";
+    default:
+      return "badge badge-slate";
+  }
+}
+
+export function lotStatusInfo(lot: OrderLotDto): {
+  label: string;
+  badgeClass: string;
+} {
+  if (lot.isDone) {
+    return { label: "Đã chốt", badgeClass: "badge badge-green" };
+  }
+  if (lot.hasSizeImbalance) {
+    return { label: "Lệch size", badgeClass: "badge badge-amber" };
+  }
+  if (lot.totalReceived === 0 && lot.totalOrdered > 0) {
+    return { label: "Chưa nhập", badgeClass: "badge badge-slate" };
+  }
+  if (lot.totalRemaining > 0) {
+    return { label: `Thiếu ${formatNumber(lot.totalRemaining)}`, badgeClass: "badge badge-red" };
+  }
+  if (lot.totalRemaining < 0) {
+    return { label: `Dư ${formatNumber(Math.abs(lot.totalRemaining))}`, badgeClass: "badge badge-amber" };
+  }
+  return { label: "Đủ hàng", badgeClass: "badge badge-green" };
+}
+
+const COLOR_SWATCHES: Record<string, string> = {
+  đen: "#1e1f22",
+  trắng: "#f5f5f5",
+  đỏ: "#c82829",
+  xám: "#8c929a",
+  "xám rêu": "#667067",
+  rêu: "#4b5e40",
+  navy: "#1c2d4a",
+  nâu: "#7a533b",
+  vàng: "#e2b23b",
+  hồng: "#e58da2",
+  blue: "#3b82f6",
+  be: "#dfd3be",
+  "xanh lá": "#3a8754",
+};
+
+export function colorSwatchHex(color: string): string {
+  return COLOR_SWATCHES[color.trim().toLowerCase()] ?? "#9ca3af";
+}

@@ -1,0 +1,136 @@
+:root {
+  color-scheme: light dark;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+
+  /* Apple Neutral Light Surfaces */
+  --bg-canvas: rgba(244, 245, 247, 0.72);
+  --bg-sidebar: rgba(255, 255, 255, 0.42);
+  --bg-surface: rgba(255, 255, 255, 0.76);
+  --bg-surface-elevated: rgba(255, 255, 255, 0.9);
+  --bg-surface-hover: rgba(0, 0, 0, 0.035);
+  --bg-input: rgba(255, 255, 255, 0.66);
+
+  /* Text */
+  --text-primary: #1d1d1f;
+  --text-secondary: #515154;
+  --text-tertiary: #6e6e73;
+
+  /* Borders & Specular Highlights */
+  --border-hairline: rgba(0, 0, 0, 0.08);
+  --border-glass: rgba(255, 255, 255, 0.78);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --specular-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+
+  /* Accent: Apple System Blue */
+  --accent: #0071e3;
+  --accent-hover: #0064cc;
+  --accent-soft: rgba(0, 113, 227, 0.12);
+  --accent-text: #0066cc;
+
+  /* Semantic Status Colors */
+  --green: #18794e;
+  --green-bg: rgba(24, 121, 78, 0.11);
+  --red: #c92a2a;
+  --red-bg: rgba(201, 42, 42, 0.1);
+  --amber: #a15c07;
+  --amber-bg: rgba(217, 119, 6, 0.12);
+  --slate-bg: rgba(110, 110, 115, 0.11);
+
+  /* Glass Shadows */
+  --shadow-glass: 0 10px 30px -10px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  --shadow-pill: 0 2px 8px rgba(0, 0, 0, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-modal: 0 28px 64px -16px rgba(0, 0, 0, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.08);
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* Timing */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --focus-ring: 0 0 0 3px rgba(0, 113, 227, 0.32);
+}
+
+:root[data-theme="dark"] {
+  --bg-canvas: rgba(20, 21, 24, 0.78);
+  --bg-sidebar: rgba(28, 29, 34, 0.56);
+  --bg-surface: rgba(38, 40, 46, 0.72);
+  --bg-surface-elevated: rgba(48, 50, 58, 0.88);
+  --bg-surface-hover: rgba(255, 255, 255, 0.05);
+  --bg-input: rgba(24, 25, 29, 0.72);
+
+  --text-primary: #f5f5f7;
+  --text-secondary: #b8b8be;
+  --text-tertiary: #8e8e93;
+
+  --border-hairline: rgba(255, 255, 255, 0.1);
+  --border-glass: rgba(255, 255, 255, 0.14);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --specular-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+  --accent: #2997ff;
+  --accent-hover: #4aa8ff;
+  --accent-soft: rgba(41, 151, 255, 0.18);
+  --accent-text: #62b1ff;
+
+  --green: #4ade80;
+  --green-bg: rgba(74, 222, 128, 0.14);
+  --red: #ff6b6b;
+  --red-bg: rgba(255, 107, 107, 0.15);
+  --amber: #fbbf24;
+  --amber-bg: rgba(251, 191, 36, 0.15);
+  --slate-bg: rgba(255, 255, 255, 0.09);
+
+  --shadow-glass: 0 14px 36px -12px rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-pill: 0 2px 10px rgba(0, 0, 0, 0.3);
+  --shadow-modal: 0 30px 70px -16px rgba(0, 0, 0, 0.65);
+  --focus-ring: 0 0 0 3px rgba(41, 151, 255, 0.38);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-canvas: rgba(20, 21, 24, 0.78);
+    --bg-sidebar: rgba(28, 29, 34, 0.56);
+    --bg-surface: rgba(38, 40, 46, 0.72);
+    --bg-surface-elevated: rgba(48, 50, 58, 0.88);
+    --bg-surface-hover: rgba(255, 255, 255, 0.05);
+    --bg-input: rgba(24, 25, 29, 0.72);
+
+    --text-primary: #f5f5f7;
+    --text-secondary: #b8b8be;
+    --text-tertiary: #8e8e93;
+
+    --border-hairline: rgba(255, 255, 255, 0.1);
+    --border-glass: rgba(255, 255, 255, 0.14);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --specular-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    --accent: #2997ff;
+    --accent-hover: #4aa8ff;
+    --accent-soft: rgba(41, 151, 255, 0.18);
+    --accent-text: #62b1ff;
+
+    --green: #4ade80;
+    --green-bg: rgba(74, 222, 128, 0.14);
+    --red: #ff6b6b;
+    --red-bg: rgba(255, 107, 107, 0.15);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.15);
+    --slate-bg: rgba(255, 255, 255, 0.09);
+
+    --shadow-glass: 0 14px 36px -12px rgba(0, 0, 0, 0.45),
+      0 2px 8px rgba(0, 0, 0, 0.25);
+    --shadow-pill: 0 2px 10px rgba(0, 0, 0, 0.3);
+    --shadow-modal: 0 30px 70px -16px rgba(0, 0, 0, 0.65);
+    --focus-ring: 0 0 0 3px rgba(41, 151, 255, 0.38);
+  }
+}

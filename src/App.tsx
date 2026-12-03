@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Download, FileUp, FolderOpen, Monitor, Moon, Sun, X } from "lucide-react";
+import { api } from "./api";
+import { SpecularButton } from "./components/LiquidPrimitives";
+import { FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
+import { CatalogView } from "./modules/factory-orders/CatalogView";
+import { CreateOrderModal } from "./modules/factory-orders/CreateOrderModal";
+import { EditLotModal } from "./modules/factory-orders/EditLotModal";
+import { EditReceiptModal } from "./modules/factory-orders/EditReceiptModal";
+import { ExportModal } from "./modules/factory-orders/ExportModal";
+import { ImportCsvModal } from "./modules/factory-orders/ImportCsvModal";
+import { LotInspectorDrawer } from "./modules/factory-orders/LotInspectorDrawer";
+import { OrdersView } from "./modules/factory-orders/OrdersView";
+import { ReceiveStockModal } from "./modules/factory-orders/ReceiveStockModal";
+import { ReceivingView } from "./modules/factory-orders/ReceivingView";
+import { ReconciliationView } from "./modules/factory-orders/ReconciliationView";
+import type {
+  AnomalyDto,
+  CatalogOptionsDto,
+  CatalogSummaryDto,
+  DashboardStatsDto,
+  OrderLotDto,
+  ReceivingEntryDto,
+} from "./types";
+
+type ThemePref = "system" | "light" | "dark";
+
+interface ToastMsg {
+  id: number;
+  text: string;
+  actionPath?: string;
+}
+
+const EMPTY_STATS: DashboardStatsDto = {
+  totalLots: 0,
+  uniqueOrderCodes: 0,
+  totalOrdered: 0,
+  totalReceived: 0,
+  totalRemaining: 0,
+  shortageLots: 0,
+  completedLots: 0,
+  unpaidLots: 0,
+  unlinkedReceipts: 0,
+  openAnomalies: 0,
+  sizeImbalanceLots: 0,
+};
+
+export function App() {
+  const [activeView, setActiveView] = useState<ViewId>("orders");
+  const [theme, setTheme] = useState<ThemePref>(() => {
+    const saved = localStorage.getItem("momaid-theme");
+    return saved === "light" || saved === "dark" ? saved : "system";
+  });
+
+  const [lots, setLots] = useState<OrderLotDto[]>([]);
+  const [receiving, setReceiving] = useState<ReceivingEntryDto[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyDto[]>([]);
+  const [catalog, setCatalog] = useState<CatalogSummaryDto[]>([]);
+  const [stats, setStats] = useState<DashboardStatsDto>(EMPTY_STATS);
+  const [options, setOptions] = useState<CatalogOptionsDto>({
+    modelCodes: [],
+    colors: [],
+    orderCodes: [],
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [orderSearch, setOrderSearch] = useState("");
+  const [modelFilter, setModelFilter] = useState("all");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [inspectedLotId, setInspectedLotId] = useState<number | null>(null);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
+  const [receiveTargetLot, setReceiveTargetLot] = useState<OrderLotDto | null>(null);
+  const [receiveModalOpen, setReceiveModalOpen] = useState(false);
+  const [editingLot, setEditingLot] = useState<OrderLotDto | null>(null);
+  const [editingReceipt, setEditingReceipt] = useState<ReceivingEntryDto | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const [toasts, setToasts] = useState<ToastMsg[]>([]);
+
+  const pushToast = useCallback((text: string, actionPath?: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev, { id, text, actionPath }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    if (theme === "system") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+    localStorage.setItem("momaid-theme", theme);
+  }, [theme]);
+
+  const refreshAll = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const [nextLots, nextStats, nextRec, nextAnom, nextCat, nextOpts] = await Promise.all([
+        api.listOrderLots(),
+        api.getDashboardStats(),
+        api.listReceivingEntries(null, false),
+        api.listAnomalies(true),
+        api.getCatalogSummary(),
+        api.getCatalogOptions(),
+      ]);
+      setLots(nextLots);
+      setStats(nextStats);
+      setReceiving(nextRec);
+      setAnomalies(nextAnom);
+      setCatalog(nextCat);
+      setOptions(nextOpts);
+    } catch (err) {
+      setLoadError(`Không thể tải dữ liệu từ SQLite: ${String(err)}`);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
+  // Global Cmd+K / Escape shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setActiveView("orders");
+        window.setTimeout(() => searchInputRef.current?.focus(), 20);
+      } else if (e.key === "Escape") {
+        if (createOrderOpen) setCreateOrderOpen(false);
+        else if (receiveModalOpen) setReceiveModalOpen(false);
+        else if (editingLot) setEditingLot(null);
+        else if (editingReceipt) setEditingReceipt(null);
+        else if (importOpen) setImportOpen(false);
+        else if (exportOpen) setExportOpen(false);
+        else if (inspectedLotId !== null) setInspectedLotId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    createOrderOpen,
+    receiveModalOpen,
+    editingLot,
+    editingReceipt,
+    importOpen,
+    exportOpen,
+    inspectedLotId,
+  ]);
+
+  const inspectedLot = useMemo(
+    () => lots.find((l) => l.id === inspectedLotId) ?? null,
+    [lots, inspectedLotId],
+  );
+
+  const activeViewMeta = FACTORY_ORDER_VIEWS.find((v) => v.id === activeView)!;
+  const reconciliationBadge =
+    stats.unlinkedReceipts + stats.sizeImbalanceLots + stats.openAnomalies;
+
+  const cycleTheme = () => {
+    setTheme((prev) =>
+      prev === "system" ? "light" : prev === "light" ? "dark" : "system",
+    );
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Frosted macOS Sidebar */}
+      <aside className="sidebar" aria-label="Điều hướng chính">
+        <div>
+          <div className="sidebar-drag" data-tauri-drag-region />
+          <div className="brand-header">
+            <div>
+              <div className="brand-title">Momaid</div>
+              <div className="brand-sub">Quản lý Shop Offline</div>
+            </div>
+          </div>
+
+          <div className="nav-section-label">Đặt & Nhập Xưởng</div>
+          <nav className="nav-list">
+            {FACTORY_ORDER_VIEWS.map((view) => {
+              const Icon = view.icon;
+              const current = activeView === view.id;
+              const badge =
+                view.id === "receiving" && stats.unlinkedReceipts > 0
+                  ? stats.unlinkedReceipts
+                  : view.id === "reconciliation" && reconciliationBadge > 0
+                    ? reconciliationBadge
+                    : null;
+
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  className="nav-item"
+                  aria-current={current ? "page" : undefined}
+                  onClick={() => setActiveView(view.id)}
+                >
+                  <span className="nav-item-left">
+                    <Icon size={16} strokeWidth={1.85} />
+                    <span>{view.label}</span>
+                  </span>
+                  {badge !== null ? <span className="nav-badge">{badge}</span> : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-actions">
+            <SpecularButton onClick={() => setImportOpen(true)}>
+              <FileUp size={14} />
+              <span>Nhập CSV</span>
+            </SpecularButton>
+            <SpecularButton onClick={() => setExportOpen(true)}>
+              <Download size={14} />
+              <span>Xuất file</span>
+            </SpecularButton>
+          </div>
+          <div className="theme-row">
+            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+              Giao diện:{" "}
+              {theme === "system" ? "Hệ thống" : theme === "light" ? "Sáng" : "Tối"}
+            </span>
+            <button
+              type="button"
+              className="btn-icon"
+              aria-label="Đổi chế độ giao diện sáng hoặc tối"
+              onClick={cycleTheme}
+            >
+              {theme === "system" ? (
+                <Monitor size={15} />
+              ) : theme === "light" ? (
+                <Sun size={15} />
+              ) : (
+                <Moon size={15} />
+              )}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <main className="main-pane">
+        <header className="main-header" data-tauri-drag-region>
+          <div data-tauri-drag-region>
+            <h1 className="page-title">{activeViewMeta.label}</h1>
+            <p className="page-subtitle">{activeViewMeta.subtitle}</p>
+          </div>
+          <div className="main-header-actions">
+            <SpecularButton onClick={() => setExportOpen(true)}>
+              <Download size={14} />
+              <span>Xuất Excel / CSV</span>
+            </SpecularButton>
+          </div>
+        </header>
+
+        <div className="workspace-body">
+          {loadError ? (
+            <div className="error-banner">
+              <span>{loadError}</span>
+              <SpecularButton onClick={refreshAll}>Thử lại</SpecularButton>
+            </div>
+          ) : loading ? (
+            <div className="glass-panel data-surface">
+              <div className="empty-state">Đang nạp dữ liệu xưởng từ SQLite...</div>
+            </div>
+          ) : activeView === "orders" ? (
+            <OrdersView
+              lots={lots}
+              stats={stats}
+              selectedLotId={inspectedLotId}
+              search={orderSearch}
+              onSearchChange={setOrderSearch}
+              modelFilter={modelFilter}
+              onModelFilterChange={setModelFilter}
+              searchInputRef={searchInputRef}
+              onSelectLot={(lot) => setInspectedLotId(lot.id)}
+              onQuickReceive={(lot) => {
+                setReceiveTargetLot(lot);
+                setReceiveModalOpen(true);
+              }}
+              onOpenCreateOrder={() => setCreateOrderOpen(true)}
+              onOpenImportCsv={() => setImportOpen(true)}
+            />
+          ) : activeView === "receiving" ? (
+            <ReceivingView
+              entries={receiving}
+              onOpenNewReceive={() => {
+                setReceiveTargetLot(null);
+                setReceiveModalOpen(true);
+              }}
+              onEditEntry={(entry) => setEditingReceipt(entry)}
+              onRefresh={refreshAll}
+              onToast={pushToast}
+            />
+          ) : activeView === "reconciliation" ? (
+            <ReconciliationView
+              lots={lots}
+              receiving={receiving}
+              anomalies={anomalies}
+              onInspectLot={(lot) => setInspectedLotId(lot.id)}
+              onEditReceipt={(entry) => setEditingReceipt(entry)}
+              onRefresh={refreshAll}
+              onToast={pushToast}
+            />
+          ) : (
+            <CatalogView
+              catalog={catalog}
+              onJumpToModel={(model) => {
+                setModelFilter(model);
+                setActiveView("orders");
+              }}
+            />
+          )}
+        </div>
+      </main>
+
+      {/* Lot Inspector Drawer */}
+      <LotInspectorDrawer
+        lot={inspectedLot}
+        onClose={() => setInspectedLotId(null)}
+        onOpenReceive={(lot) => {
+          setReceiveTargetLot(lot);
+          setReceiveModalOpen(true);
+        }}
+        onOpenEdit={(lot) => setEditingLot(lot)}
+        onEditReceipt={(entry) => setEditingReceipt(entry)}
+        onRefresh={refreshAll}
+        onToast={pushToast}
+      />
+
+      {/* Modals */}
+      <CreateOrderModal
+        open={createOrderOpen}
+        options={options}
+        onClose={() => setCreateOrderOpen(false)}
+        onSaved={refreshAll}
+        onToast={pushToast}
+      />
+
+      <ReceiveStockModal
+        open={receiveModalOpen}
+        targetLot={receiveTargetLot}
+        allLots={lots}
+        options={options}
+        onClose={() => setReceiveModalOpen(false)}
+        onSaved={refreshAll}
+        onToast={pushToast}
+      />
+
+      <EditLotModal
+        lot={editingLot}
+        onClose={() => setEditingLot(null)}
+        onSaved={refreshAll}
+        onToast={pushToast}
+      />
+
+      <EditReceiptModal
+        entry={editingReceipt}
+        allLots={lots}
+        onClose={() => setEditingReceipt(null)}
+        onSaved={refreshAll}
+        onToast={pushToast}
+      />
+
+      <ImportCsvModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={refreshAll}
+        onToast={pushToast}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onExported={(savedPath) =>
+          pushToast(`Đã xuất file: ${savedPath.split("/").pop()}`, savedPath)
+        }
+      />
+
+      {/* Toast Notifications */}
+      {toasts.length > 0 ? (
+        <div className="toast-container" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className="glass-modal toast-item">
+              <span style={{ flex: 1, fontSize: "13px" }}>{t.text}</span>
+              {t.actionPath ? (
+                <SpecularButton
+                  style={{ height: "26px", fontSize: "12px", padding: "0 10px" }}
+                  onClick={() => api.revealInFinder(t.actionPath!)}
+                >
+                  <FolderOpen size={13} />
+                  <span>Mở Finder</span>
+                </SpecularButton>
+              ) : null}
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Đóng thông báo"
+                onClick={() => setToasts((p) => p.filter((x) => x.id !== t.id))}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default App;

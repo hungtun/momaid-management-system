@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "tag_name": "v0.1.0",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.0",
+  "assets": [
+    {
+      "name": "Momaid_0.1.0_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.0/Momaid_0.1.0_aarch64.dmg"
+    },
+    {
+      "name": "Momaid_0.1.0_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.0/Momaid_0.1.0_aarch64.zip"
+    }
+  ]
+}

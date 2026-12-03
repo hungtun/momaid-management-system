@@ -1,0 +1,279 @@
+/* Apple Liquid Glass Material System */
+
+.glass-panel {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--specular-top), var(--shadow-glass);
+}
+
+.glass-toolbar {
+  background: var(--bg-surface);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--specular-top), var(--shadow-glass);
+  border-radius: var(--radius-lg);
+}
+
+.glass-drawer,
+.glass-modal {
+  background: var(--bg-surface-elevated);
+  backdrop-filter: blur(36px) saturate(190%);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+}
+
+.glass-drawer {
+  border-left: 1px solid var(--border-hairline);
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.14), var(--specular-top);
+}
+
+.glass-modal {
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--specular-top), var(--shadow-modal);
+  border-radius: var(--radius-xl);
+}
+
+/* Tactile Glass Buttons & Pills */
+.btn-glass {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: var(--specular-top), var(--shadow-pill);
+  transition: transform 0.16s var(--ease-spring),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.btn-glass:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-glass);
+}
+
+.btn-glass:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.btn-glass:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 2px 8px rgba(0, 0, 0, 0.16);
+  transition: transform 0.16s var(--ease-spring),
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      90px circle at var(--mx, 50%) var(--my, 0%),
+      rgba(255, 255, 255, 0.28),
+      transparent 70%
+    );
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .btn-primary:hover::after {
+    opacity: 1;
+  }
+}
+
+.btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--red);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-spring),
+    background-color 0.16s ease;
+}
+
+.btn-danger-ghost:hover {
+  background: var(--red-bg);
+}
+
+.btn-danger-ghost:active {
+  transform: scale(0.965);
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: transform 0.15s var(--ease-spring),
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.btn-icon:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.btn-icon:active {
+  transform: scale(0.92);
+}
+
+/* Liquid Glass Segmented Control */
+.liquid-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--slate-bg);
+  border: 1px solid var(--border-hairline);
+}
+
+.liquid-segmented-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.15s var(--ease-spring);
+}
+
+.liquid-segmented-btn[aria-pressed="true"] {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--specular-top), var(--shadow-pill);
+}
+
+.liquid-segmented-btn:active {
+  transform: scale(0.96);
+}
+
+/* Modal & Drawer Entrance */
+@keyframes glass-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes glass-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes glass-slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop-scrim {
+    animation: glass-fade-in 0.16s ease-out;
+  }
+  .modal-card {
+    animation: glass-pop-in 0.22s var(--ease-spring);
+  }
+  .inspector-drawer {
+    animation: glass-slide-left 0.22s var(--ease-spring);
+  }
+}
