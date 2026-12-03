@@ -116,8 +116,8 @@ pub fn export_workbook_xlsx(
 
     let header_fmt = Format::new()
         .set_bold()
-        .set_font_color(Color::White)
-        .set_background_color(Color::RGB(0x1C3A5E))
+        .set_font_color(Color::RGB(0xFBF4EA))
+        .set_background_color(Color::RGB(0x5C6234))
         .set_align(FormatAlign::Center)
         .set_align(FormatAlign::VerticalCenter);
 

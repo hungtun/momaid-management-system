@@ -85,8 +85,8 @@
   padding: 0 14px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -102,7 +102,7 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--btn-primary-hover);
 }
 
 .btn-primary:active:not(:disabled) {

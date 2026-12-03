@@ -4,29 +4,42 @@
     "Helvetica Neue", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
 
-  --bg: #f5f5f7;
-  --surface: #ffffff;
-  --surface-nav: rgba(255, 255, 255, 0.78);
-  --text: #1d1d1f;
-  --text-muted: #515154;
-  --border: rgba(0, 0, 0, 0.08);
-  --accent: #0071e3;
-  --accent-hover: #0062c4;
-  --focus: 0 0 0 3px rgba(0, 113, 227, 0.32);
-  --shadow: 0 8px 28px -10px rgba(0, 0, 0, 0.1);
+  /* Mơmaid Olive (#5c6234) & Warm Cream (#eddbcc) */
+  --bg: #f6f0e6;
+  --surface: #fffcf7;
+  --surface-nav: rgba(246, 240, 230, 0.84);
+  --text: #222517;
+  --text-muted: #52573e;
+  --border: rgba(92, 98, 52, 0.15);
+  --accent: #5c6234;
+  --accent-hover: #4b5029;
+  --btn-fg: #fbf4ea;
+  --olive-panel-bg: #5c6234;
+  --olive-panel-fg: #eddbcc;
+  --olive-panel-muted: rgba(237, 219, 204, 0.84);
+  --olive-cmd-bg: rgba(28, 31, 15, 0.36);
+  --olive-cmd-border: rgba(237, 219, 204, 0.24);
+  --focus: 0 0 0 3px rgba(92, 98, 52, 0.34);
+  --shadow: 0 8px 28px -10px rgba(42, 46, 20, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #141518;
-    --surface: #1e2025;
-    --surface-nav: rgba(28, 29, 34, 0.78);
-    --text: #f5f5f7;
-    --text-muted: #a8a8b0;
-    --border: rgba(255, 255, 255, 0.1);
-    --accent: #2997ff;
-    --accent-hover: #4aa8ff;
-    --focus: 0 0 0 3px rgba(41, 151, 255, 0.36);
+    --bg: #181b12;
+    --surface: #23271a;
+    --surface-nav: rgba(24, 27, 18, 0.84);
+    --text: #f3eadf;
+    --text-muted: #c2b6a4;
+    --border: rgba(237, 219, 204, 0.14);
+    --accent: #eddbcc;
+    --accent-hover: #f5e8dc;
+    --btn-fg: #242813;
+    --olive-panel-bg: #353a20;
+    --olive-panel-fg: #eddbcc;
+    --olive-panel-muted: rgba(237, 219, 204, 0.82);
+    --olive-cmd-bg: rgba(20, 23, 13, 0.52);
+    --olive-cmd-border: rgba(237, 219, 204, 0.2);
+    --focus: 0 0 0 3px rgba(237, 219, 204, 0.36);
     --shadow: 0 12px 34px -12px rgba(0, 0, 0, 0.5);
   }
 }
@@ -130,8 +143,8 @@ button:focus-visible {
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--btn-fg);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .btn-primary:hover {
@@ -246,17 +259,22 @@ button:focus-visible {
 }
 
 .install-box {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--olive-panel-bg);
+  color: var(--olive-panel-fg);
+  border: 1px solid var(--olive-cmd-border);
   border-radius: 18px;
   padding: 24px;
   box-shadow: var(--shadow);
 }
 
+.install-box .section-title {
+  color: var(--olive-panel-fg);
+}
+
 .install-note {
   margin: 0 0 16px;
   font-size: 14px;
-  color: var(--text-muted);
+  color: var(--olive-panel-muted);
 }
 
 .cmd-row {
@@ -266,21 +284,37 @@ button:focus-visible {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  border: 1px solid var(--olive-cmd-border);
+  background: var(--olive-cmd-bg);
 }
 
 .cmd-row code {
   font-family: var(--font-mono);
   font-size: 13px;
+  color: var(--olive-panel-fg);
   overflow-x: auto;
   white-space: nowrap;
+}
+
+.install-box .btn-glass {
+  background: #eddbcc;
+  color: #242813;
+  border-color: transparent;
+}
+
+.install-box .btn-glass:hover {
+  background: #f5e8dc;
 }
 
 .install-sub {
   margin: 14px 0 0;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--olive-panel-muted);
+}
+
+.install-sub a {
+  color: var(--olive-panel-fg);
+  font-weight: 600;
 }
 
 .site-footer {
