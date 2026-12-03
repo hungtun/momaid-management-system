@@ -20,7 +20,6 @@ import {
 } from "../../utils/format";
 
 export type OrderStatusFilter = "all" | "shortage" | "not_started" | "done" | "anomaly";
-type DisplayMode = "lots" | "flat";
 type SortMode =
   | "date_desc"
   | "code_desc"
@@ -61,7 +60,6 @@ export function OrdersView({
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
   const [paymentFilter, setPaymentFilter] = useState<string>("all");
   const [sortMode, setSortMode] = useState<SortMode>("date_desc");
-  const [displayMode, setDisplayMode] = useState<DisplayMode>("lots");
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -145,19 +143,12 @@ export function OrdersView({
     return sorted;
   }, [lots, search, modelFilter, paymentFilter, statusFilter, sortMode]);
 
-  const flatRows = useMemo(() => {
-    if (displayMode !== "flat") return [];
-    return filteredLots.flatMap((lot) =>
-      lot.sizes.map((sz) => ({ lot, sz })),
-    );
-  }, [displayMode, filteredLots]);
-
-  const rowCount = displayMode === "lots" ? filteredLots.length : flatRows.length;
+  const rowCount = filteredLots.length;
 
   const rowVirtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (displayMode === "lots" ? 68 : 44),
+    estimateSize: () => 68,
     overscan: 12,
   });
 
@@ -308,16 +299,6 @@ export function OrdersView({
             <option value="model_asc">Theo tên mẫu A → Z</option>
           </select>
 
-          <LiquidSegmented
-            ariaLabel="Chế độ hiển thị bảng"
-            value={displayMode}
-            onChange={setDisplayMode}
-            options={[
-              { value: "lots", label: "Theo lô" },
-              { value: "flat", label: "Từng size" },
-            ]}
-          />
-
           <SpecularButton variant="primary" onClick={onOpenCreateOrder}>
             <Plus size={15} strokeWidth={2.2} />
             <span>Tạo đơn đặt</span>
@@ -359,29 +340,16 @@ export function OrdersView({
           </div>
         ) : (
           <div className="table-scroll-frame">
-            {displayMode === "lots" ? (
-              <div className="table-header orders-grid-cols">
-                <span>Mã đặt</span>
-                <span>Ngày đặt</span>
-                <span>Mẫu &amp; Màu</span>
-                <span>Chi tiết theo size (Nhập / Đặt)</span>
-                <span>Tổng (Thiếu)</span>
-                <span>Số tiền</span>
-                <span>Trạng thái &amp; TT</span>
-                <span style={{ textAlign: "right" }}>Thao tác</span>
-              </div>
-            ) : (
-              <div className="table-header flat-grid-cols">
-                <span>Mã đặt</span>
-                <span>Ngày đặt</span>
-                <span>Mẫu &amp; Màu</span>
-                <span>Size</span>
-                <span>SL Đặt</span>
-                <span>Đã nhập</span>
-                <span>Còn thiếu</span>
-                <span>Thanh toán</span>
-              </div>
-            )}
+            <div className="table-header orders-grid-cols">
+              <span>Mã đặt</span>
+              <span>Ngày đặt</span>
+              <span>Mẫu &amp; Màu</span>
+              <span>Chi tiết theo size (Nhập / Đặt)</span>
+              <span>Tổng (Thiếu)</span>
+              <span>Số tiền</span>
+              <span>Trạng thái &amp; TT</span>
+              <span style={{ textAlign: "right" }}>Thao tác</span>
+            </div>
             <div className="virtual-scroll" ref={scrollRef}>
             <div
               style={{
@@ -391,12 +359,11 @@ export function OrdersView({
               }}
             >
               {rowVirtualizer.getVirtualItems().map((vRow) => {
-                if (displayMode === "lots") {
-                  const lot = filteredLots[vRow.index];
-                  const st = lotStatusInfo(lot);
-                  const selected = lot.id === selectedLotId;
+                const lot = filteredLots[vRow.index];
+                const st = lotStatusInfo(lot);
+                const selected = lot.id === selectedLotId;
 
-                  return (
+                return (
                     <div
                       key={lot.id}
                       className="orders-row-wrap"
@@ -531,70 +498,6 @@ export function OrdersView({
                       </div>
                     </div>
                   );
-                }
-
-                const { lot, sz } = flatRows[vRow.index];
-                return (
-                  <div
-                    key={`${lot.id}-${sz.id}`}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      height: `${vRow.size}px`,
-                      transform: `translateY(${vRow.start}px)`,
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="virtual-row-btn flat-grid-cols"
-                      style={{ height: "100%" }}
-                      data-selected={lot.id === selectedLotId}
-                      onClick={() => onSelectLot(lot)}
-                    >
-                      <span>
-                        <span className="code-tag">{lot.orderCode}</span>
-                      </span>
-                      <span className="tabular" style={{ color: "var(--text-secondary)" }}>
-                        {formatDateVn(lot.orderDate)}
-                      </span>
-                      <span className="model-cell">
-                        <span
-                          className="color-dot"
-                          style={{ backgroundColor: colorSwatchHex(lot.color, lot.colorHex) }}
-                        />
-                        <span className="truncate">
-                          <strong>{lot.modelCode}</strong> {lot.color}
-                        </span>
-                      </span>
-                      <span>
-                        <strong>{sz.size}</strong>
-                      </span>
-                      <span className="tabular">{formatNumber(sz.qtyOrdered)}</span>
-                      <span className="tabular">{formatNumber(sz.qtyReceived)}</span>
-                      <span
-                        className="tabular"
-                        style={{
-                          fontWeight: 600,
-                          color:
-                            sz.qtyRemaining > 0
-                              ? "var(--red)"
-                              : sz.qtyRemaining < 0
-                                ? "var(--amber)"
-                                : "var(--green)",
-                        }}
-                      >
-                        {formatNumber(sz.qtyRemaining)}
-                      </span>
-                      <span>
-                        <span className={paymentBadgeClass(lot.paymentStatus)}>
-                          {paymentLabel(lot.paymentStatus)}
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-                );
               })}
             </div>
           </div>

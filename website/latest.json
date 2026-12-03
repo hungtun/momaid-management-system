@@ -1,18 +1,18 @@
 {
-  "version": "0.1.7",
-  "tag_name": "v0.1.7",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.7",
-  "notes": "- Lưu bảng màu RGB và thư viện mẫu (kèm đơn giá mặc định) vào SQLite; mở nhanh trong mục Mẫu & Màu.\n- Chỉ hiển thị 3 mẫu / 3 màu dùng gần nhất dạng chip và đưa toàn bộ danh sách vào combo box tìm kiếm trong ô nhập.\n- Tự động cộng 8% VAT cho giá tiền từng đơn (bật/tắt theo từng lô) và xuất đầy đủ cột tiền/VAT ra CSV & Excel.\n- Gọn thanh bên (bỏ Đối soát & Theo mẫu), sửa lỗi tràn huy hiệu lên nút Nhập, căn thẳng hàng 3 ô tiền & hoàn thiện Apple Liquid Glass ở cả 2 theme sáng/tối.",
+  "version": "0.1.8",
+  "tag_name": "v0.1.8",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.8",
+  "notes": "- Lưu bảng màu RGB và thư viện mẫu (kèm đơn giá mặc định) vào SQLite; mở nhanh trong mục Mẫu & Màu.\n- Chỉ hiển thị 3 mẫu / 3 màu dùng gần nhất dạng chip và đưa toàn bộ danh sách vào combo box tìm kiếm trong ô nhập.\n- Tự động cộng 8% VAT cho giá tiền từng đơn (bật/tắt theo từng lô) và xuất đầy đủ cột tiền/VAT ra CSV & Excel.\n- Gọn thanh bên (bỏ Đối soát & Theo mẫu), bỏ nút chuyển Theo lô / Từng size để mặc định theo lô, sửa lỗi tràn huy hiệu lên nút Nhập, căn thẳng hàng 3 ô tiền & hoàn thiện Apple Liquid Glass.",
   "assets": [
     {
-      "name": "Momaid_0.1.7_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.7/Momaid_0.1.7_aarch64.dmg",
-      "size": 4764781
+      "name": "Momaid_0.1.8_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.8/Momaid_0.1.8_aarch64.dmg",
+      "size": 4763705
     },
     {
-      "name": "Momaid_0.1.7_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.7/Momaid_0.1.7_aarch64.zip",
-      "size": 4684290
+      "name": "Momaid_0.1.8_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.8/Momaid_0.1.8_aarch64.zip",
+      "size": 4684190
     }
   ]
 }

@@ -439,11 +439,6 @@ input[type="checkbox"] {
   gap: 10px;
 }
 
-.flat-grid-cols {
-  grid-template-columns: 76px 96px 156px 76px 86px 86px 86px 132px;
-  gap: 10px;
-}
-
 .receiving-grid-cols {
   grid-template-columns: 102px 86px 160px 76px 88px minmax(140px, 1fr) 94px;
   gap: 10px;
