@@ -76,6 +76,7 @@ export function App() {
   const [options, setOptions] = useState<CatalogOptionsDto>({
     modelCodes: [],
     colors: [],
+    colorSwatches: {},
     orderCodes: [],
   });
 
@@ -95,7 +96,7 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.5");
+  const [appVersion, setAppVersion] = useState("0.1.6");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -452,6 +453,7 @@ export function App() {
 
       <EditLotModal
         lot={editingLot}
+        colorSwatches={options.colorSwatches}
         onClose={() => setEditingLot(null)}
         onSaved={refreshAll}
         onToast={pushToast}

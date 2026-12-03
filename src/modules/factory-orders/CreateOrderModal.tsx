@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto, CreateLotItemInput, PaymentStatus } from "../../types";
+import { ColorInput } from "../../components/ColorInput";
 import { SpecularButton } from "../../components/LiquidPrimitives";
 import { formatNumber, formatVnd, parseVndInput, todayIso } from "../../utils/format";
 
@@ -17,6 +18,7 @@ function emptyItem(): CreateLotItemInput {
   return {
     modelCode: "",
     color: "",
+    colorHex: "",
     paymentStatus: "unpaid",
     unitPrice: 0,
     totalAmount: 0,
@@ -249,17 +251,19 @@ export function CreateOrderModal({
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor={`c-${idx}`}>
-                    Màu
+                    Màu (Chữ + RGB)
                   </label>
-                  <input
+                  <ColorInput
                     id={`c-${idx}`}
-                    type="text"
-                    list="colors-list"
-                    className="input-field"
-                    aria-label={`Màu sắc #${idx + 1}`}
-                    placeholder="VD: Đen"
+                    listId="colors-list"
                     value={item.color}
-                    onChange={(e) => updateItem(idx, { color: e.target.value })}
+                    colorHex={item.colorHex}
+                    savedSwatches={options.colorSwatches}
+                    textAriaLabel={`Màu sắc #${idx + 1}`}
+                    pickerAriaLabel={`Chọn mã màu RGB #${idx + 1}`}
+                    placeholder="VD: Đen, Xanh bơ..."
+                    onChangeText={(nextText) => updateItem(idx, { color: nextText })}
+                    onChangeHex={(nextHex) => updateItem(idx, { colorHex: nextHex })}
                     required
                   />
                 </div>

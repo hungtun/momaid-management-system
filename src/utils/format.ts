@@ -116,6 +116,35 @@ const COLOR_SWATCHES: Record<string, string> = {
   "xanh lá": "#3a8754",
 };
 
-export function colorSwatchHex(color: string): string {
-  return COLOR_SWATCHES[color.trim().toLowerCase()] ?? "#9ca3af";
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+export function normalizeHexColor(raw?: string | null): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  const withHash = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  return HEX_COLOR_RE.test(withHash) ? withHash.toLowerCase() : "";
+}
+
+export function rgbStringFromHex(hex: string): string {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return "";
+  const r = Number.parseInt(norm.slice(1, 3), 16);
+  const g = Number.parseInt(norm.slice(3, 5), 16);
+  const b = Number.parseInt(norm.slice(5, 7), 16);
+  return `RGB(${r}, ${g}, ${b})`;
+}
+
+export function colorSwatchHex(
+  color: string,
+  colorHex?: string | null,
+  savedSwatches?: Record<string, string>,
+): string {
+  const explicit = normalizeHexColor(colorHex);
+  if (explicit) return explicit;
+  const textAsHex = normalizeHexColor(color);
+  if (textAsHex) return textAsHex;
+  const key = color.trim().toLowerCase();
+  const remembered = savedSwatches ? normalizeHexColor(savedSwatches[key]) : "";
+  if (remembered) return remembered;
+  return COLOR_SWATCHES[key] ?? "#9ca3af";
 }

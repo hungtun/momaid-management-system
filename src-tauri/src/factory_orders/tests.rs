@@ -135,7 +135,8 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                 order_date: "2026-12-03".to_string(),
                 items: vec![CreateLotItemInput {
                     model_code: "MMS".to_string(),
-                    color: "Đen".to_string(),
+                    color: "Xanh bơ".to_string(),
+                    color_hex: "2F6F4E".to_string(),
                     payment_status: "deposited".to_string(),
                     unit_price: 120_000,
                     total_amount: 0,
@@ -168,7 +169,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                         lot_id: Some(lot_id),
                         order_code: "mm42".to_string(),
                         model_code: "MMS".to_string(),
-                        color: "Đen".to_string(),
+                        color: "Xanh bơ".to_string(),
                         size: "S".to_string(),
                         qty_received: 15,
                         notes: "Đợt 1".to_string(),
@@ -200,7 +201,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                 lot_id: Some(lot_id),
                 order_code: "mm42".to_string(),
                 model_code: "MMS".to_string(),
-                color: "Đen".to_string(),
+                color: "Xanh bơ".to_string(),
                 size: "M".to_string(),
                 qty_received: 10,
                 received_date: "2026-12-04".to_string(),
@@ -213,6 +214,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let lot2 = lots2.iter().find(|l| l.id == lot_id).unwrap();
         assert_eq!(lot2.total_received, 25);
         assert_eq!(lot2.total_remaining, 25);
+        assert_eq!(lot2.color_hex, "#2f6f4e");
         assert_eq!(lot2.unit_price, 120_000);
         assert_eq!(lot2.total_amount, 6_000_000);
         assert_eq!(lot2.paid_amount, 2_000_000);
@@ -229,7 +231,13 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let xlsx_path: PathBuf = tmp_dir.join("momaid_test_workbook.xlsx");
 
         let entries = repository::list_receiving_entries(&conn, None, false).expect("entries");
+        let linked_entry = entries.iter().find(|e| e.lot_id == Some(lot_id)).unwrap();
+        assert_eq!(linked_entry.color_hex, "#2f6f4e");
         let catalog = repository::get_catalog_summary(&conn).expect("catalog");
+        let cat_item = catalog.iter().find(|c| c.model_code == "MMS").unwrap();
+        assert_eq!(cat_item.color_hex, "#2f6f4e");
+        let opts = repository::get_catalog_options(&conn).expect("options");
+        assert_eq!(opts.color_swatches.get("xanh bơ").map(String::as_str), Some("#2f6f4e"));
 
         export_orders_csv(&orders_csv_path, &lots2).expect("export orders csv");
         export_receiving_csv(&rec_csv_path, &entries).expect("export rec csv");
@@ -280,6 +288,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         assert_eq!(lots[0].total_amount, 0);
         assert_eq!(lots[0].paid_amount, 0);
         assert_eq!(lots[0].remaining_amount, 0);
+        assert_eq!(lots[0].color_hex, "");
 
         repository::patch_lot_status(
             &mut conn,
@@ -287,6 +296,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                 id: lots[0].id,
                 is_done: None,
                 payment_status: Some("paid".to_string()),
+                color_hex: Some("#A3483B".to_string()),
                 unit_price: Some(150_000),
                 total_amount: Some(3_000_000),
                 paid_amount: Some(3_000_000),
@@ -297,6 +307,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
 
         let updated = repository::list_order_lots(&conn).expect("list updated");
         assert_eq!(updated[0].payment_status, "paid");
+        assert_eq!(updated[0].color_hex, "#a3483b");
         assert_eq!(updated[0].total_amount, 3_000_000);
         assert_eq!(updated[0].paid_amount, 3_000_000);
         assert_eq!(updated[0].remaining_amount, 0);

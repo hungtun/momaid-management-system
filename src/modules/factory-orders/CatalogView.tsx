@@ -194,7 +194,7 @@ export function CatalogView({ catalog, onJumpToModel }: CatalogViewProps) {
                     <span style={{ display: "flex", alignItems: "center", gap: "7px" }}>
                       <span
                         className="color-dot"
-                        style={{ backgroundColor: colorSwatchHex(c.color) }}
+                        style={{ backgroundColor: colorSwatchHex(c.color, c.colorHex) }}
                       />
                       <span>{c.color}</span>
                       <span style={{ color: "var(--text-tertiary)", fontSize: "11.5px" }}>

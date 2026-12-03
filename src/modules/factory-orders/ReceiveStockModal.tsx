@@ -446,7 +446,7 @@ export function ReceiveStockModal({
                           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                             <span
                               className="color-dot"
-                              style={{ backgroundColor: colorSwatchHex(lot.color) }}
+                              style={{ backgroundColor: colorSwatchHex(lot.color, lot.colorHex) }}
                             />
                             <strong style={{ fontSize: "14px" }}>
                               {lot.modelCode} · {lot.color}

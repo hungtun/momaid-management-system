@@ -24,6 +24,7 @@ export interface OrderLotDto {
   orderDate: string;
   modelCode: string;
   color: string;
+  colorHex: string;
   isDone: boolean;
   paymentStatus: PaymentStatus;
   unitPrice: number;
@@ -47,6 +48,7 @@ export interface ReceivingEntryDto {
   orderCode: string;
   modelCode: string;
   color: string;
+  colorHex: string;
   size: string;
   qtyReceived: number;
   receivedDate: string;
@@ -92,6 +94,7 @@ export interface DashboardStatsDto {
 export interface CatalogSummaryDto {
   modelCode: string;
   color: string;
+  colorHex: string;
   lotCount: number;
   totalOrdered: number;
   totalReceived: number;
@@ -105,6 +108,7 @@ export interface CatalogSummaryDto {
 export interface CatalogOptionsDto {
   modelCodes: string[];
   colors: string[];
+  colorSwatches: Record<string, string>;
   orderCodes: string[];
 }
 
@@ -134,6 +138,7 @@ export interface SizeInput {
 export interface CreateLotItemInput {
   modelCode: string;
   color: string;
+  colorHex: string;
   paymentStatus: PaymentStatus;
   unitPrice: number;
   totalAmount: number;
@@ -154,6 +159,7 @@ export interface UpdateLotInput {
   orderDate: string;
   modelCode: string;
   color: string;
+  colorHex: string;
   isDone: boolean;
   paymentStatus: PaymentStatus;
   unitPrice: number;
@@ -167,6 +173,7 @@ export interface PatchLotStatusInput {
   id: number;
   isDone?: boolean;
   paymentStatus?: PaymentStatus;
+  colorHex?: string;
   unitPrice?: number;
   totalAmount?: number;
   paidAmount?: number;

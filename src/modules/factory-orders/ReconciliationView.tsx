@@ -154,7 +154,7 @@ export function ReconciliationView({
                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                     <span
                       className="color-dot"
-                      style={{ backgroundColor: colorSwatchHex(entry.color) }}
+                      style={{ backgroundColor: colorSwatchHex(entry.color, entry.colorHex) }}
                     />
                     <div>
                       <strong>

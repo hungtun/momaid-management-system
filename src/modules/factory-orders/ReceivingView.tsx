@@ -207,7 +207,7 @@ export function ReceivingView({
                     <span className="model-cell">
                       <span
                         className="color-dot"
-                        style={{ backgroundColor: colorSwatchHex(e.color) }}
+                        style={{ backgroundColor: colorSwatchHex(e.color, e.colorHex) }}
                       />
                       <span className="truncate">
                         <strong>{e.modelCode}</strong>{" "}

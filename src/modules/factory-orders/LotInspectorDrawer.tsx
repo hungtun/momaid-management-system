@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Edit3,
@@ -16,6 +16,7 @@ import {
   formatVnd,
   lotStatusInfo,
   parseVndInput,
+  rgbStringFromHex,
 } from "../../utils/format";
 
 interface LotInspectorDrawerProps {
@@ -46,6 +47,8 @@ export function LotInspectorDrawer({
   const [totalAmountDraft, setTotalAmountDraft] = useState(0);
   const [paidAmountDraft, setPaidAmountDraft] = useState(0);
   const [savingMoney, setSavingMoney] = useState(false);
+  const [colorHexDraft, setColorHexDraft] = useState("");
+  const colorSaveTimerRef = useRef<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -54,7 +57,18 @@ export function LotInspectorDrawer({
     setUnitPriceDraft(lot.unitPrice);
     setTotalAmountDraft(lot.totalAmount);
     setPaidAmountDraft(lot.paidAmount);
+    setColorHexDraft(lot.colorHex);
     setConfirmDelete(false);
+    return () => {
+      if (colorSaveTimerRef.current !== null) {
+        window.clearTimeout(colorSaveTimerRef.current);
+        colorSaveTimerRef.current = null;
+      }
+    };
+  }, [lot?.id, lot?.updatedAt]);
+
+  useEffect(() => {
+    if (!lot) return;
     let cancelled = false;
     setLoadingEntries(true);
     setEntriesError(null);
@@ -189,6 +203,30 @@ export function LotInspectorDrawer({
     }
   };
 
+  const resolvedColorHex = colorSwatchHex(lot.color, colorHexDraft || lot.colorHex);
+
+  const commitColorHex = async (nextHex: string) => {
+    if (nextHex === lot.colorHex) return;
+    try {
+      await api.patchLotStatus({ id: lot.id, colorHex: nextHex });
+      await onRefresh();
+    } catch (err) {
+      onToast(`Lỗi lưu màu RGB: ${String(err)}`);
+    }
+  };
+
+  const handleColorHexChange = (nextHex: string) => {
+    const clean = nextHex.toLowerCase();
+    setColorHexDraft(clean);
+    if (colorSaveTimerRef.current !== null) {
+      window.clearTimeout(colorSaveTimerRef.current);
+    }
+    colorSaveTimerRef.current = window.setTimeout(() => {
+      colorSaveTimerRef.current = null;
+      void commitColorHex(clean);
+    }, 250);
+  };
+
   return (
     <div className="backdrop">
       <button
@@ -206,9 +244,20 @@ export function LotInspectorDrawer({
           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <span className="code-tag">{lot.orderCode}</span>
-              <span
-                className="color-dot"
-                style={{ backgroundColor: colorSwatchHex(lot.color) }}
+              <input
+                type="color"
+                className="drawer-color-swatch"
+                aria-label={`Chọn màu RGB cho ${lot.color}`}
+                title={`Đổi màu RGB (${resolvedColorHex.toUpperCase()} · ${rgbStringFromHex(resolvedColorHex)})`}
+                value={resolvedColorHex}
+                onChange={(e) => handleColorHexChange(e.target.value)}
+                onBlur={() => {
+                  if (colorSaveTimerRef.current !== null) {
+                    window.clearTimeout(colorSaveTimerRef.current);
+                    colorSaveTimerRef.current = null;
+                    void commitColorHex(resolvedColorHex);
+                  }
+                }}
               />
               <strong style={{ fontSize: "16px" }}>
                 {lot.modelCode} · {lot.color}

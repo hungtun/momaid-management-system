@@ -2,21 +2,24 @@ import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api } from "../../api";
 import type { OrderLotDto, PaymentStatus, SizeInput } from "../../types";
+import { ColorInput } from "../../components/ColorInput";
 import { SpecularButton } from "../../components/LiquidPrimitives";
 import { formatNumber, formatVnd, parseVndInput } from "../../utils/format";
 
 interface EditLotModalProps {
   lot: OrderLotDto | null;
+  colorSwatches?: Record<string, string>;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalProps) {
+export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: EditLotModalProps) {
   const [orderCode, setOrderCode] = useState("");
   const [orderDate, setOrderDate] = useState("");
   const [modelCode, setModelCode] = useState("");
   const [color, setColor] = useState("");
+  const [colorHex, setColorHex] = useState("");
   const [isDone, setIsDone] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("unpaid");
   const [unitPrice, setUnitPrice] = useState(0);
@@ -34,6 +37,7 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
     setOrderDate(lot.orderDate);
     setModelCode(lot.modelCode);
     setColor(lot.color);
+    setColorHex(lot.colorHex);
     setIsDone(lot.isDone);
     setPaymentStatus(lot.paymentStatus);
     setUnitPrice(lot.unitPrice);
@@ -60,6 +64,7 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
         orderDate,
         modelCode,
         color,
+        colorHex,
         isDone,
         paymentStatus,
         unitPrice,
@@ -149,14 +154,17 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="edit-color">
-                Màu
+                Màu (Chữ + RGB)
               </label>
-              <input
+              <ColorInput
                 id="edit-color"
-                type="text"
-                className="input-field"
                 value={color}
-                onChange={(e) => setColor(e.target.value)}
+                colorHex={colorHex}
+                savedSwatches={colorSwatches}
+                textAriaLabel="Tên màu"
+                pickerAriaLabel="Chọn màu RGB"
+                onChangeText={setColor}
+                onChangeHex={setColorHex}
                 required
               />
             </div>

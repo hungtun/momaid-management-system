@@ -8,6 +8,16 @@ use crate::factory_orders::models::{
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{BTreeSet, HashMap};
 
+fn norm_color_hex(raw: &str) -> String {
+    let s = raw.trim();
+    let hex_part = s.strip_prefix('#').unwrap_or(s);
+    if hex_part.len() == 6 && hex_part.chars().all(|c| c.is_ascii_hexdigit()) {
+        format!("#{}", hex_part.to_ascii_lowercase())
+    } else {
+        String::new()
+    }
+}
+
 pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
     // 1. Load all receiving sums per (lot_id, UPPER(size)) + count per lot_id
     let mut received_map: HashMap<(i64, String), (String, i64)> = HashMap::new();
@@ -94,7 +104,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
 
     // 3. Load lots
     let mut stmt = conn.prepare(
-        "SELECT id, order_code, order_date, model_code, color, is_done, payment_status, unit_price, total_amount, paid_amount, notes, updated_at
+        "SELECT id, order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, total_amount, paid_amount, notes, updated_at
          FROM order_lots
          ORDER BY order_date DESC, id DESC",
     )?;
@@ -105,13 +115,14 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             row.get::<_, String>(2)?,
             row.get::<_, String>(3)?,
             row.get::<_, String>(4)?,
-            row.get::<_, i64>(5)? != 0,
-            row.get::<_, String>(6)?,
-            row.get::<_, i64>(7)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, i64>(6)? != 0,
+            row.get::<_, String>(7)?,
             row.get::<_, i64>(8)?,
             row.get::<_, i64>(9)?,
-            row.get::<_, String>(10)?,
+            row.get::<_, i64>(10)?,
             row.get::<_, String>(11)?,
+            row.get::<_, String>(12)?,
         ))
     })?;
 
@@ -123,6 +134,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             order_date,
             model_code,
             color,
+            color_hex,
             is_done,
             payment_status,
             unit_price,
@@ -170,6 +182,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             order_date,
             model_code,
             color,
+            color_hex,
             is_done,
             payment_status,
             unit_price,
@@ -273,17 +286,19 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
     let mut models = BTreeSet::new();
     let mut colors = BTreeSet::new();
     let mut codes = BTreeSet::new();
+    let mut color_swatches: HashMap<String, String> = HashMap::new();
 
-    let mut stmt = conn.prepare("SELECT order_code, model_code, color FROM order_lots")?;
+    let mut stmt = conn.prepare("SELECT order_code, model_code, color, color_hex FROM order_lots ORDER BY id ASC")?;
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
             r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
         ))
     })?;
     for r in rows {
-        let (code, model, color) = r?;
+        let (code, model, color, color_hex) = r?;
         if !code.trim().is_empty() {
             codes.insert(code);
         }
@@ -291,6 +306,10 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
             models.insert(model);
         }
         if !color.trim().is_empty() {
+            let clean_hex = norm_color_hex(&color_hex);
+            if !clean_hex.is_empty() {
+                color_swatches.insert(norm_color(&color), clean_hex);
+            }
             colors.insert(color);
         }
     }
@@ -298,6 +317,7 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
     Ok(CatalogOptionsDto {
         model_codes: models.into_iter().collect(),
         colors: colors.into_iter().collect(),
+        color_swatches,
         order_codes: codes.into_iter().collect(),
     })
 }
@@ -343,6 +363,7 @@ pub fn create_batch_order(
     for item in input.items {
         let model_code = norm_model(&item.model_code);
         let color = item.color.trim().to_string();
+        let color_hex = norm_color_hex(&item.color_hex);
         if model_code.is_empty() || color.is_empty() {
             return Err(AppError::Validation(
                 "Mẫu và màu không được để trống.".to_string(),
@@ -399,13 +420,14 @@ pub fn create_batch_order(
         };
 
         tx.execute(
-            "INSERT INTO order_lots (order_code, order_date, model_code, color, is_done, payment_status, unit_price, total_amount, paid_amount, notes, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO order_lots (order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, total_amount, paid_amount, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 order_code,
                 order_date,
                 model_code,
                 color,
+                color_hex,
                 pay,
                 unit_price,
                 total_amount,
@@ -444,6 +466,7 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
     let order_date = input.order_date.trim().to_string();
     let model_code = norm_model(&input.model_code);
     let color = input.color.trim().to_string();
+    let color_hex = norm_color_hex(&input.color_hex);
     if order_code.is_empty() || model_code.is_empty() || color.is_empty() {
         return Err(AppError::Validation(
             "Mã đặt, mẫu và màu không được để trống.".to_string(),
@@ -473,13 +496,14 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
     let updated = tx.execute(
         "UPDATE order_lots
-         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, is_done = ?5, payment_status = ?6, unit_price = ?7, total_amount = ?8, paid_amount = ?9, notes = ?10, updated_at = ?11
-         WHERE id = ?12",
+         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, color_hex = ?5, is_done = ?6, payment_status = ?7, unit_price = ?8, total_amount = ?9, paid_amount = ?10, notes = ?11, updated_at = ?12
+         WHERE id = ?13",
         params![
             order_code,
             order_date,
             model_code,
             color,
+            color_hex,
             if input.is_done { 1 } else { 0 },
             input.payment_status.trim(),
             unit_price,
@@ -519,29 +543,41 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
 pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppResult<()> {
     let ts = now_iso();
-    let current: Option<(i64, String, i64, i64, i64, String)> = conn
+    let current: Option<(i64, String, String, i64, i64, i64, String)> = conn
         .query_row(
-            "SELECT is_done, payment_status, unit_price, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
+            "SELECT is_done, payment_status, color_hex, unit_price, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
             params![input.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
         )
         .optional()?;
 
-    let (cur_done, cur_pay, cur_unit_price, cur_total_amount, cur_paid_amount, cur_notes) =
-        current.ok_or_else(|| AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()))?;
+    let (
+        cur_done,
+        cur_pay,
+        cur_color_hex,
+        cur_unit_price,
+        cur_total_amount,
+        cur_paid_amount,
+        cur_notes,
+    ) = current.ok_or_else(|| AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()))?;
 
     let next_done = input.is_done.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_done);
     let next_pay = input.payment_status.unwrap_or(cur_pay);
+    let next_color_hex = input
+        .color_hex
+        .map(|c| norm_color_hex(&c))
+        .unwrap_or(cur_color_hex);
     let next_unit_price = input.unit_price.unwrap_or(cur_unit_price).max(0);
     let next_total_amount = input.total_amount.unwrap_or(cur_total_amount).max(0);
     let next_paid_amount = input.paid_amount.unwrap_or(cur_paid_amount).max(0);
     let next_notes = input.notes.unwrap_or(cur_notes);
 
     conn.execute(
-        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, unit_price = ?3, total_amount = ?4, paid_amount = ?5, notes = ?6, updated_at = ?7 WHERE id = ?8",
+        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, color_hex = ?3, unit_price = ?4, total_amount = ?5, paid_amount = ?6, notes = ?7, updated_at = ?8 WHERE id = ?9",
         params![
             next_done,
             next_pay,
+            next_color_hex,
             next_unit_price,
             next_total_amount,
             next_paid_amount,
@@ -566,18 +602,18 @@ pub fn list_receiving_entries(
     lot_id: Option<i64>,
     unlinked_only: bool,
 ) -> AppResult<Vec<ReceivingEntryDto>> {
-    let mut sql = "SELECT id, lot_id, order_code, model_code, color, size, qty_received, received_date, notes, created_at FROM receiving_entries".to_string();
+    let mut sql = "SELECT r.id, r.lot_id, r.order_code, r.model_code, r.color, COALESCE(l.color_hex, ''), r.size, r.qty_received, r.received_date, r.notes, r.created_at FROM receiving_entries r LEFT JOIN order_lots l ON r.lot_id = l.id".to_string();
     let mut clauses = Vec::new();
     if lot_id.is_some() {
-        clauses.push("lot_id = ?1");
+        clauses.push("r.lot_id = ?1");
     } else if unlinked_only {
-        clauses.push("lot_id IS NULL");
+        clauses.push("r.lot_id IS NULL");
     }
     if !clauses.is_empty() {
         sql.push_str(" WHERE ");
         sql.push_str(&clauses.join(" AND "));
     }
-    sql.push_str(" ORDER BY received_date DESC, id DESC");
+    sql.push_str(" ORDER BY r.received_date DESC, r.id DESC");
 
     let mut stmt = conn.prepare(&sql)?;
     let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ReceivingEntryDto> {
@@ -587,11 +623,12 @@ pub fn list_receiving_entries(
             order_code: row.get(2)?,
             model_code: row.get(3)?,
             color: row.get(4)?,
-            size: row.get(5)?,
-            qty_received: row.get(6)?,
-            received_date: row.get(7)?,
-            notes: row.get(8)?,
-            created_at: row.get(9)?,
+            color_hex: row.get(5)?,
+            size: row.get(6)?,
+            qty_received: row.get(7)?,
+            received_date: row.get(8)?,
+            notes: row.get(9)?,
+            created_at: row.get(10)?,
         })
     };
 
@@ -876,6 +913,7 @@ pub fn get_catalog_summary(conn: &Connection) -> AppResult<Vec<CatalogSummaryDto
         let entry = grouped.entry(key).or_insert_with(|| CatalogSummaryDto {
             model_code: lot.model_code.clone(),
             color: lot.color.clone(),
+            color_hex: lot.color_hex.clone(),
             lot_count: 0,
             total_ordered: 0,
             total_received: 0,
@@ -885,6 +923,9 @@ pub fn get_catalog_summary(conn: &Connection) -> AppResult<Vec<CatalogSummaryDto
             remaining_amount: 0,
             last_order_date: lot.order_date.clone(),
         });
+        if entry.color_hex.is_empty() && !lot.color_hex.is_empty() {
+            entry.color_hex = lot.color_hex.clone();
+        }
         entry.lot_count += 1;
         entry.total_ordered += lot.total_ordered;
         entry.total_received += lot.total_received;

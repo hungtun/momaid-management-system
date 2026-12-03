@@ -422,7 +422,7 @@ export function OrdersView({
                         <span className="model-cell">
                           <span
                             className="color-dot"
-                            style={{ backgroundColor: colorSwatchHex(lot.color) }}
+                            style={{ backgroundColor: colorSwatchHex(lot.color, lot.colorHex) }}
                           />
                           <span className="truncate">
                             <strong>{lot.modelCode}</strong>{" "}
@@ -544,7 +544,7 @@ export function OrdersView({
                       <span className="model-cell">
                         <span
                           className="color-dot"
-                          style={{ backgroundColor: colorSwatchHex(lot.color) }}
+                          style={{ backgroundColor: colorSwatchHex(lot.color, lot.colorHex) }}
                         />
                         <span className="truncate">
                           <strong>{lot.modelCode}</strong> {lot.color}

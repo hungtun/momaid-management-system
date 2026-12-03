@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +22,7 @@ pub struct OrderLotDto {
     pub order_date: String,
     pub model_code: String,
     pub color: String,
+    pub color_hex: String,
     pub is_done: bool,
     pub payment_status: String,
     pub unit_price: i64,
@@ -46,6 +48,7 @@ pub struct ReceivingEntryDto {
     pub order_code: String,
     pub model_code: String,
     pub color: String,
+    pub color_hex: String,
     pub size: String,
     pub qty_received: i64,
     pub received_date: String,
@@ -91,6 +94,7 @@ pub struct DashboardStatsDto {
 pub struct CatalogSummaryDto {
     pub model_code: String,
     pub color: String,
+    pub color_hex: String,
     pub lot_count: i64,
     pub total_ordered: i64,
     pub total_received: i64,
@@ -106,6 +110,7 @@ pub struct CatalogSummaryDto {
 pub struct CatalogOptionsDto {
     pub model_codes: Vec<String>,
     pub colors: Vec<String>,
+    pub color_swatches: HashMap<String, String>,
     pub order_codes: Vec<String>,
 }
 
@@ -143,6 +148,8 @@ pub struct SizeInput {
 pub struct CreateLotItemInput {
     pub model_code: String,
     pub color: String,
+    #[serde(default)]
+    pub color_hex: String,
     pub payment_status: String,
     #[serde(default)]
     pub unit_price: i64,
@@ -170,6 +177,8 @@ pub struct UpdateLotInput {
     pub order_date: String,
     pub model_code: String,
     pub color: String,
+    #[serde(default)]
+    pub color_hex: String,
     pub is_done: bool,
     pub payment_status: String,
     #[serde(default)]
@@ -188,6 +197,7 @@ pub struct PatchLotStatusInput {
     pub id: i64,
     pub is_done: Option<bool>,
     pub payment_status: Option<String>,
+    pub color_hex: Option<String>,
     pub unit_price: Option<i64>,
     pub total_amount: Option<i64>,
     pub paid_amount: Option<i64>,

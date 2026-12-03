@@ -1,18 +1,18 @@
 {
-  "version": "0.1.5",
-  "tag_name": "v0.1.5",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.5",
-  "notes": "- Thêm theo dõi số tiền cho từng đơn: Đơn giá / cái, Tổng tiền (tự nhân theo số lượng hoặc nhập tay), Đã thanh toán / cọc và Còn nợ tự động tính.\n- Bổ sung KPI Tổng tiền đơn & Còn nợ xưởng trên màn hình chính, nút TT đủ 1 chạm trong chi tiết lô, cùng tổng hợp tiền theo mẫu.\n- Xuất CSV & Excel (.xlsx) đầy đủ cột Đơn giá, Tổng tiền, Đã thanh toán, Còn nợ (định dạng VNĐ) và tự nâng cấp DB cũ không mất dữ liệu.",
+  "version": "0.1.6",
+  "tag_name": "v0.1.6",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.6",
+  "notes": "- Hỗ trợ nhập màu kết hợp Chữ + bộ chọn màu RGB (#HEX) khi tạo hoặc sửa đơn đặt hàng, tự ghi nhớ mã màu đã chọn cho các tên màu quen thuộc.\n- Cho phép đổi nhanh ô màu RGB trực tiếp trong ngăn chi tiết lô và hiển thị đồng bộ ở bảng đơn hàng, danh mục theo mẫu, lịch sử nhập và đối soát.\n- Tự động nâng cấp bảng SQLite bổ sung cột color_hex không làm mất dữ liệu cũ.",
   "assets": [
     {
-      "name": "Momaid_0.1.5_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.5/Momaid_0.1.5_aarch64.dmg",
-      "size": 4735675
+      "name": "Momaid_0.1.6_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.6/Momaid_0.1.6_aarch64.dmg",
+      "size": 4742115
     },
     {
-      "name": "Momaid_0.1.5_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.5/Momaid_0.1.5_aarch64.zip",
-      "size": 4655986
+      "name": "Momaid_0.1.6_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.6/Momaid_0.1.6_aarch64.zip",
+      "size": 4665051
     }
   ]
 }
