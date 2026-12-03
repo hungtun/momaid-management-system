@@ -48,6 +48,9 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
             color TEXT NOT NULL,
             is_done INTEGER NOT NULL DEFAULT 0,
             payment_status TEXT NOT NULL DEFAULT 'unpaid',
+            unit_price INTEGER NOT NULL DEFAULT 0,
+            total_amount INTEGER NOT NULL DEFAULT 0,
+            paid_amount INTEGER NOT NULL DEFAULT 0,
             notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
@@ -101,6 +104,25 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
         CREATE INDEX IF NOT EXISTS idx_anomalies_resolved ON import_anomalies(resolved);
         ",
     )?;
+    ensure_order_lot_money_columns(conn)?;
+    Ok(())
+}
+
+fn ensure_order_lot_money_columns(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(order_lots)")?;
+    let existing: std::collections::HashSet<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<_, _>>()?;
+
+    for col in ["unit_price", "total_amount", "paid_amount"] {
+        if !existing.contains(col) {
+            let sql = format!(
+                "ALTER TABLE order_lots ADD COLUMN {} INTEGER NOT NULL DEFAULT 0",
+                col
+            );
+            conn.execute_batch(&sql)?;
+        }
+    }
     Ok(())
 }
 

@@ -6,6 +6,36 @@ export function formatNumber(n: number): string {
   return numFmt.format(n);
 }
 
+export function formatVnd(n: number): string {
+  if (!Number.isFinite(n) || n === 0) return "0₫";
+  return `${numFmt.format(Math.round(n))}₫`;
+}
+
+export function formatVndCompact(n: number): string {
+  if (!Number.isFinite(n) || n === 0) return "0₫";
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1_000_000_000) {
+    const val = (abs / 1_000_000_000).toFixed(2).replace(/\.?0+$/, "");
+    return `${sign}${val} tỷ`;
+  }
+  if (abs >= 1_000_000) {
+    const val = (abs / 1_000_000).toFixed(2).replace(/\.?0+$/, "");
+    return `${sign}${val}tr`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}${numFmt.format(Math.round(abs / 1_000))}k`;
+  }
+  return `${sign}${numFmt.format(Math.round(abs))}₫`;
+}
+
+export function parseVndInput(raw: string): number {
+  const digits = raw.replace(/[^\d]/g, "");
+  if (!digits) return 0;
+  const val = Number.parseInt(digits, 10);
+  return Number.isFinite(val) ? val : 0;
+}
+
 export function formatDateVn(iso: string): string {
   if (!iso) return "Chưa có ngày";
   const parts = iso.split("-");

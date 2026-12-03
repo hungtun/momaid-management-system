@@ -23,6 +23,10 @@ pub struct OrderLotDto {
     pub color: String,
     pub is_done: bool,
     pub payment_status: String,
+    pub unit_price: i64,
+    pub total_amount: i64,
+    pub paid_amount: i64,
+    pub remaining_amount: i64,
     pub notes: String,
     pub sizes: Vec<OrderSizeDto>,
     pub total_ordered: i64,
@@ -74,6 +78,9 @@ pub struct DashboardStatsDto {
     pub shortage_lots: i64,
     pub completed_lots: i64,
     pub unpaid_lots: i64,
+    pub total_order_amount: i64,
+    pub total_paid_amount: i64,
+    pub total_unpaid_amount: i64,
     pub unlinked_receipts: i64,
     pub open_anomalies: i64,
     pub size_imbalance_lots: i64,
@@ -88,6 +95,9 @@ pub struct CatalogSummaryDto {
     pub total_ordered: i64,
     pub total_received: i64,
     pub total_remaining: i64,
+    pub total_amount: i64,
+    pub paid_amount: i64,
+    pub remaining_amount: i64,
     pub last_order_date: String,
 }
 
@@ -134,6 +144,12 @@ pub struct CreateLotItemInput {
     pub model_code: String,
     pub color: String,
     pub payment_status: String,
+    #[serde(default)]
+    pub unit_price: i64,
+    #[serde(default)]
+    pub total_amount: i64,
+    #[serde(default)]
+    pub paid_amount: i64,
     pub notes: String,
     pub sizes: Vec<SizeInput>,
 }
@@ -156,6 +172,12 @@ pub struct UpdateLotInput {
     pub color: String,
     pub is_done: bool,
     pub payment_status: String,
+    #[serde(default)]
+    pub unit_price: i64,
+    #[serde(default)]
+    pub total_amount: i64,
+    #[serde(default)]
+    pub paid_amount: i64,
     pub notes: String,
     pub sizes: Vec<SizeInput>,
 }
@@ -166,6 +188,9 @@ pub struct PatchLotStatusInput {
     pub id: i64,
     pub is_done: Option<bool>,
     pub payment_status: Option<String>,
+    pub unit_price: Option<i64>,
+    pub total_amount: Option<i64>,
+    pub paid_amount: Option<i64>,
     pub notes: Option<String>,
 }
 

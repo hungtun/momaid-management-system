@@ -1,18 +1,18 @@
 {
-  "version": "0.1.4",
-  "tag_name": "v0.1.4",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.4",
-  "notes": "- Sửa lỗi chữ ký bundle macOS (\"Momaid is damaged\") bằng deep ad-hoc codesign chuẩn Apple Bundle Resources.\n- Cải thiện hướng dẫn cài đặt 1 dòng trên trang chủ để mở trực tiếp không bị Gatekeeper chặn.",
+  "version": "0.1.5",
+  "tag_name": "v0.1.5",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.5",
+  "notes": "- Thêm theo dõi số tiền cho từng đơn: Đơn giá / cái, Tổng tiền (tự nhân theo số lượng hoặc nhập tay), Đã thanh toán / cọc và Còn nợ tự động tính.\n- Bổ sung KPI Tổng tiền đơn & Còn nợ xưởng trên màn hình chính, nút TT đủ 1 chạm trong chi tiết lô, cùng tổng hợp tiền theo mẫu.\n- Xuất CSV & Excel (.xlsx) đầy đủ cột Đơn giá, Tổng tiền, Đã thanh toán, Còn nợ (định dạng VNĐ) và tự nâng cấp DB cũ không mất dữ liệu.",
   "assets": [
     {
-      "name": "Momaid_0.1.4_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.4/Momaid_0.1.4_aarch64.dmg",
-      "size": 4731753
+      "name": "Momaid_0.1.5_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.5/Momaid_0.1.5_aarch64.dmg",
+      "size": 4735675
     },
     {
-      "name": "Momaid_0.1.4_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.4/Momaid_0.1.4_aarch64.zip",
-      "size": 4655214
+      "name": "Momaid_0.1.5_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.5/Momaid_0.1.5_aarch64.zip",
+      "size": 4655986
     }
   ]
 }

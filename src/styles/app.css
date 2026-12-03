@@ -231,9 +231,15 @@ textarea:focus-visible {
 /* Hairline KPI Strip */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-radius: var(--radius-lg);
   overflow: hidden;
+}
+
+.money-input-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .kpi-cell {
@@ -371,8 +377,8 @@ textarea:focus-visible {
 }
 
 .orders-grid-cols {
-  grid-template-columns: 76px 96px 156px minmax(220px, 1fr) 136px 132px 74px;
-  gap: 10px;
+  grid-template-columns: 72px 88px 146px minmax(180px, 1fr) 114px 138px 120px 68px;
+  gap: 8px;
 }
 
 .flat-grid-cols {
@@ -393,7 +399,7 @@ textarea:focus-visible {
 
 .orders-row-wrap {
   display: grid;
-  grid-template-columns: 1fr 74px;
+  grid-template-columns: minmax(0, 1fr) 68px;
   align-items: center;
   border-bottom: 1px solid var(--border-hairline);
   transition: background-color 0.12s ease;
@@ -409,8 +415,8 @@ textarea:focus-visible {
 
 .orders-row-main-btn {
   display: grid;
-  grid-template-columns: 76px 96px 156px minmax(220px, 1fr) 136px 132px;
-  gap: 10px;
+  grid-template-columns: 72px 88px 146px minmax(180px, 1fr) 114px 138px 120px;
+  gap: 8px;
   align-items: center;
   height: 100%;
   padding: 0 0 0 16px;

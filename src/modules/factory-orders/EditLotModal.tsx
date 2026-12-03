@@ -3,6 +3,7 @@ import { Plus, X } from "lucide-react";
 import { api } from "../../api";
 import type { OrderLotDto, PaymentStatus, SizeInput } from "../../types";
 import { SpecularButton } from "../../components/LiquidPrimitives";
+import { formatNumber, formatVnd, parseVndInput } from "../../utils/format";
 
 interface EditLotModalProps {
   lot: OrderLotDto | null;
@@ -18,6 +19,9 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
   const [color, setColor] = useState("");
   const [isDone, setIsDone] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("unpaid");
+  const [unitPrice, setUnitPrice] = useState(0);
+  const [totalAmount, setTotalAmount] = useState(0);
+  const [paidAmount, setPaidAmount] = useState(0);
   const [notes, setNotes] = useState("");
   const [sizes, setSizes] = useState<SizeInput[]>([]);
   const [saving, setSaving] = useState(false);
@@ -32,6 +36,9 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
     setColor(lot.color);
     setIsDone(lot.isDone);
     setPaymentStatus(lot.paymentStatus);
+    setUnitPrice(lot.unitPrice);
+    setTotalAmount(lot.totalAmount);
+    setPaidAmount(lot.paidAmount);
     setNotes(lot.notes);
     setSizes(
       lot.sizes
@@ -55,6 +62,9 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
         color,
         isDone,
         paymentStatus,
+        unitPrice,
+        totalAmount,
+        paidAmount,
         notes,
         sizes,
       });
@@ -222,6 +232,95 @@ export function EditLotModal({ lot, onClose, onSaved, onToast }: EditLotModalPro
               </SpecularButton>
             </div>
           </div>
+
+          <div className="money-input-grid">
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-unit-price">
+                Đơn giá / cái (₫)
+              </label>
+              <input
+                id="edit-unit-price"
+                type="text"
+                inputMode="numeric"
+                className="input-field tabular"
+                aria-label="Đơn giá trên mỗi chiếc"
+                placeholder="0"
+                value={unitPrice > 0 ? formatNumber(unitPrice) : ""}
+                onChange={(e) => {
+                  const up = parseVndInput(e.target.value);
+                  const qty = sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0);
+                  const nextTotal = up > 0 ? up * qty : totalAmount;
+                  setUnitPrice(up);
+                  if (up > 0) setTotalAmount(nextTotal);
+                }}
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-total-amount">
+                Tổng tiền đơn (₫)
+              </label>
+              <input
+                id="edit-total-amount"
+                type="text"
+                inputMode="numeric"
+                className="input-field tabular"
+                aria-label="Tổng tiền đơn"
+                placeholder="0"
+                value={totalAmount > 0 ? formatNumber(totalAmount) : ""}
+                onChange={(e) => {
+                  const nextTotal = parseVndInput(e.target.value);
+                  setTotalAmount(nextTotal);
+                  if (nextTotal > 0 && paidAmount >= nextTotal) setPaymentStatus("paid");
+                }}
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-paid-amount">
+                Đã thanh toán / cọc (₫)
+              </label>
+              <input
+                id="edit-paid-amount"
+                type="text"
+                inputMode="numeric"
+                className="input-field tabular"
+                aria-label="Số tiền đã thanh toán"
+                placeholder="0"
+                value={paidAmount > 0 ? formatNumber(paidAmount) : ""}
+                onChange={(e) => {
+                  const nextPaid = parseVndInput(e.target.value);
+                  setPaidAmount(nextPaid);
+                  if (totalAmount > 0 && nextPaid >= totalAmount) setPaymentStatus("paid");
+                  else if (nextPaid > 0 && paymentStatus === "unpaid") setPaymentStatus("deposited");
+                }}
+              />
+            </div>
+          </div>
+
+          {totalAmount > 0 || paidAmount > 0 ? (
+            <div
+              className="tabular"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "12.5px",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <span>
+                Tổng SL: {formatNumber(sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0))} chiếc
+              </span>
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: totalAmount - paidAmount > 0 ? "var(--red)" : "var(--green)",
+                }}
+              >
+                {totalAmount - paidAmount > 0
+                  ? `Còn nợ: ${formatVnd(totalAmount - paidAmount)}`
+                  : "Đã thanh toán đủ"}
+              </span>
+            </div>
+          ) : null}
 
           <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
             <input

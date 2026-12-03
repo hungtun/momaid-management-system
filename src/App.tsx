@@ -53,6 +53,9 @@ const EMPTY_STATS: DashboardStatsDto = {
   shortageLots: 0,
   completedLots: 0,
   unpaidLots: 0,
+  totalOrderAmount: 0,
+  totalPaidAmount: 0,
+  totalUnpaidAmount: 0,
   unlinkedReceipts: 0,
   openAnomalies: 0,
   sizeImbalanceLots: 0,
@@ -92,7 +95,7 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.4");
+  const [appVersion, setAppVersion] = useState("0.1.5");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);

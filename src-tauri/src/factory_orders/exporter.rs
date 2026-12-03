@@ -50,6 +50,10 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
             "Còn thiếu",
             "Trạng thái",
             "Thanh toán",
+            "Đơn giá",
+            "Tổng tiền",
+            "Đã thanh toán",
+            "Còn nợ",
             "Ghi chú",
         ])?;
 
@@ -57,6 +61,10 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
             let date_vn = format_date_vn(&lot.order_date);
             let st = status_label(lot);
             let pay = payment_label(&lot.payment_status);
+            let unit_price_s = lot.unit_price.to_string();
+            let total_amount_s = lot.total_amount.to_string();
+            let paid_amount_s = lot.paid_amount.to_string();
+            let remaining_amount_s = lot.remaining_amount.to_string();
             for (idx, sz) in lot.sizes.iter().enumerate() {
                 wtr.write_record([
                     if idx == 0 { date_vn.as_str() } else { "" },
@@ -69,6 +77,10 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
                     &sz.qty_remaining.to_string(),
                     if idx == 0 { st } else { "" },
                     if idx == 0 { pay } else { "" },
+                    if idx == 0 { unit_price_s.as_str() } else { "" },
+                    if idx == 0 { total_amount_s.as_str() } else { "" },
+                    if idx == 0 { paid_amount_s.as_str() } else { "" },
+                    if idx == 0 { remaining_amount_s.as_str() } else { "" },
                     if idx == 0 { lot.notes.as_str() } else { "" },
                 ])?;
             }
@@ -133,6 +145,14 @@ pub fn export_workbook_xlsx(
     let ok_fmt = Format::new()
         .set_num_format("#,##0")
         .set_font_color(Color::RGB(0x1B5E20));
+    let vnd_fmt = Format::new().set_num_format("#,##0\" ₫\"");
+    let debt_fmt = Format::new()
+        .set_num_format("#,##0\" ₫\"")
+        .set_bold()
+        .set_font_color(Color::RGB(0xC62828));
+    let paid_ok_fmt = Format::new()
+        .set_num_format("#,##0\" ₫\"")
+        .set_font_color(Color::RGB(0x1B5E20));
 
     // Sheet 1: ĐẶT HÀNG
     {
@@ -151,6 +171,10 @@ pub fn export_workbook_xlsx(
             "Còn thiếu",
             "Trạng thái",
             "Thanh toán",
+            "Đơn giá",
+            "Tổng tiền",
+            "Đã thanh toán",
+            "Còn nợ",
             "Ghi chú",
         ];
         ws.set_row_height(0, 24)?;
@@ -181,12 +205,28 @@ pub fn export_workbook_xlsx(
                 ws.write_number_with_format(row, 7, sz.qty_remaining as f64, rem_fmt)?;
                 ws.write_string(row, 8, if idx == 0 { st } else { "" })?;
                 ws.write_string(row, 9, if idx == 0 { pay } else { "" })?;
-                ws.write_string(row, 10, if idx == 0 { &lot.notes } else { "" })?;
+                if idx == 0 {
+                    ws.write_number_with_format(row, 10, lot.unit_price as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 11, lot.total_amount as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 12, lot.paid_amount as f64, &vnd_fmt)?;
+                    let rem_money_fmt = if lot.remaining_amount > 0 {
+                        &debt_fmt
+                    } else {
+                        &paid_ok_fmt
+                    };
+                    ws.write_number_with_format(row, 13, lot.remaining_amount as f64, rem_money_fmt)?;
+                } else {
+                    ws.write_string(row, 10, "")?;
+                    ws.write_string(row, 11, "")?;
+                    ws.write_string(row, 12, "")?;
+                    ws.write_string(row, 13, "")?;
+                }
+                ws.write_string(row, 14, if idx == 0 { &lot.notes } else { "" })?;
                 row += 1;
             }
         }
         if row > 1 {
-            ws.autofilter(0, 0, row - 1, 10)?;
+            ws.autofilter(0, 0, row - 1, 14)?;
         }
         ws.autofit();
     }
@@ -232,6 +272,9 @@ pub fn export_workbook_xlsx(
             "Tổng đặt",
             "Tổng đã nhập",
             "Còn thiếu",
+            "Tổng tiền",
+            "Đã thanh toán",
+            "Còn nợ",
             "Đặt gần nhất",
         ];
         ws.set_row_height(0, 24)?;
@@ -252,7 +295,15 @@ pub fn export_workbook_xlsx(
                 &ok_fmt
             };
             ws.write_number_with_format(row, 5, item.total_remaining as f64, rem_fmt)?;
-            ws.write_string(row, 6, &format_date_vn(&item.last_order_date))?;
+            ws.write_number_with_format(row, 6, item.total_amount as f64, &vnd_fmt)?;
+            ws.write_number_with_format(row, 7, item.paid_amount as f64, &vnd_fmt)?;
+            let rem_money_fmt = if item.remaining_amount > 0 {
+                &debt_fmt
+            } else {
+                &paid_ok_fmt
+            };
+            ws.write_number_with_format(row, 8, item.remaining_amount as f64, rem_money_fmt)?;
+            ws.write_string(row, 9, &format_date_vn(&item.last_order_date))?;
         }
         ws.autofit();
     }

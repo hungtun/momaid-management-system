@@ -6,8 +6,8 @@ mod tests {
         export_orders_csv, export_receiving_csv, export_workbook_xlsx,
     };
     use crate::factory_orders::models::{
-        BatchReceiveInput, CreateBatchOrderInput, CreateLotItemInput, ReceiveLineInput, SizeInput,
-        UpdateReceivingInput,
+        BatchReceiveInput, CreateBatchOrderInput, CreateLotItemInput, PatchLotStatusInput,
+        ReceiveLineInput, SizeInput, UpdateReceivingInput,
     };
     use crate::factory_orders::repository;
     use rusqlite::Connection;
@@ -137,6 +137,9 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                     model_code: "MMS".to_string(),
                     color: "Đen".to_string(),
                     payment_status: "deposited".to_string(),
+                    unit_price: 120_000,
+                    total_amount: 0,
+                    paid_amount: 2_000_000,
                     notes: "Đặt test".to_string(),
                     sizes: vec![
                         SizeInput {
@@ -210,6 +213,15 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let lot2 = lots2.iter().find(|l| l.id == lot_id).unwrap();
         assert_eq!(lot2.total_received, 25);
         assert_eq!(lot2.total_remaining, 25);
+        assert_eq!(lot2.unit_price, 120_000);
+        assert_eq!(lot2.total_amount, 6_000_000);
+        assert_eq!(lot2.paid_amount, 2_000_000);
+        assert_eq!(lot2.remaining_amount, 4_000_000);
+
+        let stats = repository::get_dashboard_stats(&conn).expect("stats");
+        assert_eq!(stats.total_order_amount, 6_000_000);
+        assert_eq!(stats.total_paid_amount, 2_000_000);
+        assert_eq!(stats.total_unpaid_amount, 4_000_000);
 
         let tmp_dir = std::env::temp_dir();
         let orders_csv_path: PathBuf = tmp_dir.join("momaid_test_orders.csv");
@@ -227,6 +239,8 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         assert_eq!(&orders_bytes[0..3], &[0xEF, 0xBB, 0xBF]);
         let orders_text = String::from_utf8_lossy(&orders_bytes);
         assert!(orders_text.contains("Ngày đặt,Mã đặt,Mẫu"));
+        assert!(orders_text.contains("Đơn giá,Tổng tiền,Đã thanh toán,Còn nợ"));
+        assert!(orders_text.contains("6000000"));
 
         let xlsx_bytes = std::fs::read(&xlsx_path).unwrap();
         assert!(xlsx_bytes.len() > 2000);
@@ -235,5 +249,56 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let _ = std::fs::remove_file(orders_csv_path);
         let _ = std::fs::remove_file(rec_csv_path);
         let _ = std::fs::remove_file(xlsx_path);
+    }
+
+    #[test]
+    fn test_legacy_db_money_migration_and_patch() {
+        let mut conn = Connection::open_in_memory().expect("open memory");
+        conn.execute_batch(
+            "
+            CREATE TABLE order_lots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_code TEXT NOT NULL,
+                order_date TEXT NOT NULL,
+                model_code TEXT NOT NULL,
+                color TEXT NOT NULL,
+                is_done INTEGER NOT NULL DEFAULT 0,
+                payment_status TEXT NOT NULL DEFAULT 'unpaid',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            INSERT INTO order_lots (order_code, order_date, model_code, color, is_done, payment_status, notes, created_at, updated_at)
+            VALUES ('mm99', '2026-12-01', 'KLW', 'Đen', 0, 'unpaid', '', '2026-12-01T00:00:00', '2026-12-01T00:00:00');
+            ",
+        )
+        .expect("create legacy schema");
+
+        init_schema(&conn).expect("migrate legacy schema");
+        let lots = repository::list_order_lots(&conn).expect("list migrated");
+        assert_eq!(lots.len(), 1);
+        assert_eq!(lots[0].total_amount, 0);
+        assert_eq!(lots[0].paid_amount, 0);
+        assert_eq!(lots[0].remaining_amount, 0);
+
+        repository::patch_lot_status(
+            &mut conn,
+            PatchLotStatusInput {
+                id: lots[0].id,
+                is_done: None,
+                payment_status: Some("paid".to_string()),
+                unit_price: Some(150_000),
+                total_amount: Some(3_000_000),
+                paid_amount: Some(3_000_000),
+                notes: None,
+            },
+        )
+        .expect("patch lot amounts");
+
+        let updated = repository::list_order_lots(&conn).expect("list updated");
+        assert_eq!(updated[0].payment_status, "paid");
+        assert_eq!(updated[0].total_amount, 3_000_000);
+        assert_eq!(updated[0].paid_amount, 3_000_000);
+        assert_eq!(updated[0].remaining_amount, 0);
     }
 }

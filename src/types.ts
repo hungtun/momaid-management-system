@@ -26,6 +26,10 @@ export interface OrderLotDto {
   color: string;
   isDone: boolean;
   paymentStatus: PaymentStatus;
+  unitPrice: number;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
   notes: string;
   sizes: OrderSizeDto[];
   totalOrdered: number;
@@ -77,6 +81,9 @@ export interface DashboardStatsDto {
   shortageLots: number;
   completedLots: number;
   unpaidLots: number;
+  totalOrderAmount: number;
+  totalPaidAmount: number;
+  totalUnpaidAmount: number;
   unlinkedReceipts: number;
   openAnomalies: number;
   sizeImbalanceLots: number;
@@ -89,6 +96,9 @@ export interface CatalogSummaryDto {
   totalOrdered: number;
   totalReceived: number;
   totalRemaining: number;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
   lastOrderDate: string;
 }
 
@@ -125,6 +135,9 @@ export interface CreateLotItemInput {
   modelCode: string;
   color: string;
   paymentStatus: PaymentStatus;
+  unitPrice: number;
+  totalAmount: number;
+  paidAmount: number;
   notes: string;
   sizes: SizeInput[];
 }
@@ -143,6 +156,9 @@ export interface UpdateLotInput {
   color: string;
   isDone: boolean;
   paymentStatus: PaymentStatus;
+  unitPrice: number;
+  totalAmount: number;
+  paidAmount: number;
   notes: string;
   sizes: SizeInput[];
 }
@@ -151,6 +167,9 @@ export interface PatchLotStatusInput {
   id: number;
   isDone?: boolean;
   paymentStatus?: PaymentStatus;
+  unitPrice?: number;
+  totalAmount?: number;
+  paidAmount?: number;
   notes?: string;
 }
 

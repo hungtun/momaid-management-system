@@ -13,7 +13,9 @@ import {
   colorSwatchHex,
   formatDateVn,
   formatNumber,
+  formatVnd,
   lotStatusInfo,
+  parseVndInput,
 } from "../../utils/format";
 
 interface LotInspectorDrawerProps {
@@ -40,11 +42,18 @@ export function LotInspectorDrawer({
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [unitPriceDraft, setUnitPriceDraft] = useState(0);
+  const [totalAmountDraft, setTotalAmountDraft] = useState(0);
+  const [paidAmountDraft, setPaidAmountDraft] = useState(0);
+  const [savingMoney, setSavingMoney] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!lot) return;
     setNotesDraft(lot.notes);
+    setUnitPriceDraft(lot.unitPrice);
+    setTotalAmountDraft(lot.totalAmount);
+    setPaidAmountDraft(lot.paidAmount);
     setConfirmDelete(false);
     let cancelled = false;
     setLoadingEntries(true);
@@ -103,6 +112,57 @@ export function LotInspectorDrawer({
       onToast(`Lỗi lưu ghi chú: ${String(err)}`);
     } finally {
       setSavingNotes(false);
+    }
+  };
+
+  const moneyDirty =
+    unitPriceDraft !== lot.unitPrice ||
+    totalAmountDraft !== lot.totalAmount ||
+    paidAmountDraft !== lot.paidAmount;
+
+  const handleSaveMoney = async () => {
+    setSavingMoney(true);
+    try {
+      const nextStatus: PaymentStatus =
+        totalAmountDraft > 0 && paidAmountDraft >= totalAmountDraft
+          ? "paid"
+          : paidAmountDraft > 0 && lot.paymentStatus === "unpaid"
+            ? "deposited"
+            : lot.paymentStatus;
+      await api.patchLotStatus({
+        id: lot.id,
+        unitPrice: unitPriceDraft,
+        totalAmount: totalAmountDraft,
+        paidAmount: paidAmountDraft,
+        paymentStatus: nextStatus,
+      });
+      await onRefresh();
+      onToast("Đã lưu thông tin số tiền");
+    } catch (err) {
+      onToast(`Lỗi lưu số tiền: ${String(err)}`);
+    } finally {
+      setSavingMoney(false);
+    }
+  };
+
+  const handleMarkFullyPaid = async () => {
+    if (totalAmountDraft <= 0) return;
+    setSavingMoney(true);
+    try {
+      setPaidAmountDraft(totalAmountDraft);
+      await api.patchLotStatus({
+        id: lot.id,
+        unitPrice: unitPriceDraft,
+        totalAmount: totalAmountDraft,
+        paidAmount: totalAmountDraft,
+        paymentStatus: "paid",
+      });
+      await onRefresh();
+      onToast(`Đã tất toán đủ ${formatVnd(totalAmountDraft)} cho lô ${lot.orderCode}`);
+    } catch (err) {
+      onToast(`Lỗi tất toán: ${String(err)}`);
+    } finally {
+      setSavingMoney(false);
     }
   };
 
@@ -249,6 +309,120 @@ export function LotInspectorDrawer({
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Money & Payment Summary */}
+          <div
+            className="field-group"
+            style={{
+              padding: "12px",
+              borderRadius: "var(--radius-md)",
+              border: "1px solid var(--border-hairline)",
+              background: "var(--bg-input)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+              <span className="field-label">Số tiền & Công nợ</span>
+              <div style={{ display: "flex", gap: "6px" }}>
+                {moneyDirty ? (
+                  <SpecularButton
+                    style={{ height: "24px", fontSize: "12px", padding: "0 10px" }}
+                    disabled={savingMoney}
+                    onClick={handleSaveMoney}
+                  >
+                    {savingMoney ? "Đang lưu..." : "Lưu số tiền"}
+                  </SpecularButton>
+                ) : null}
+                {totalAmountDraft > 0 && paidAmountDraft < totalAmountDraft ? (
+                  <SpecularButton
+                    variant="primary"
+                    style={{ height: "24px", fontSize: "12px", padding: "0 10px" }}
+                    disabled={savingMoney}
+                    onClick={handleMarkFullyPaid}
+                  >
+                    TT đủ
+                  </SpecularButton>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="money-input-grid">
+              <div className="field-group">
+                <label className="field-label" htmlFor="drawer-unit-price">
+                  Đơn giá (₫)
+                </label>
+                <input
+                  id="drawer-unit-price"
+                  type="text"
+                  inputMode="numeric"
+                  className="input-field tabular"
+                  aria-label="Đơn giá mỗi chiếc"
+                  placeholder="0"
+                  value={unitPriceDraft > 0 ? formatNumber(unitPriceDraft) : ""}
+                  onChange={(e) => {
+                    const up = parseVndInput(e.target.value);
+                    setUnitPriceDraft(up);
+                    if (up > 0) setTotalAmountDraft(up * lot.totalOrdered);
+                  }}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="drawer-total-amount">
+                  Tổng tiền (₫)
+                </label>
+                <input
+                  id="drawer-total-amount"
+                  type="text"
+                  inputMode="numeric"
+                  className="input-field tabular"
+                  aria-label="Tổng tiền lô"
+                  placeholder="0"
+                  value={totalAmountDraft > 0 ? formatNumber(totalAmountDraft) : ""}
+                  onChange={(e) => setTotalAmountDraft(parseVndInput(e.target.value))}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="drawer-paid-amount">
+                  Đã TT / cọc (₫)
+                </label>
+                <input
+                  id="drawer-paid-amount"
+                  type="text"
+                  inputMode="numeric"
+                  className="input-field tabular"
+                  aria-label="Số tiền đã thanh toán"
+                  placeholder="0"
+                  value={paidAmountDraft > 0 ? formatNumber(paidAmountDraft) : ""}
+                  onChange={(e) => setPaidAmountDraft(parseVndInput(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div
+              className="tabular"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "12.5px",
+                color: "var(--text-secondary)",
+                paddingTop: "4px",
+              }}
+            >
+              <span>Đơn giá × {formatNumber(lot.totalOrdered)} chiếc</span>
+              <span
+                style={{
+                  fontWeight: 700,
+                  color:
+                    totalAmountDraft - paidAmountDraft > 0 ? "var(--red)" : "var(--green)",
+                }}
+              >
+                {totalAmountDraft === 0
+                  ? "Chưa nhập số tiền"
+                  : totalAmountDraft - paidAmountDraft > 0
+                    ? `Còn nợ: ${formatVnd(totalAmountDraft - paidAmountDraft)}`
+                    : "Đã thanh toán đủ"}
+              </span>
+            </div>
           </div>
 
           {/* Status & Payment Controls */}

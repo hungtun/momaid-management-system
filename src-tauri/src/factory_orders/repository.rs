@@ -94,7 +94,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
 
     // 3. Load lots
     let mut stmt = conn.prepare(
-        "SELECT id, order_code, order_date, model_code, color, is_done, payment_status, notes, updated_at
+        "SELECT id, order_code, order_date, model_code, color, is_done, payment_status, unit_price, total_amount, paid_amount, notes, updated_at
          FROM order_lots
          ORDER BY order_date DESC, id DESC",
     )?;
@@ -107,14 +107,30 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             row.get::<_, String>(4)?,
             row.get::<_, i64>(5)? != 0,
             row.get::<_, String>(6)?,
-            row.get::<_, String>(7)?,
-            row.get::<_, String>(8)?,
+            row.get::<_, i64>(7)?,
+            row.get::<_, i64>(8)?,
+            row.get::<_, i64>(9)?,
+            row.get::<_, String>(10)?,
+            row.get::<_, String>(11)?,
         ))
     })?;
 
     let mut result = Vec::new();
     for r in rows {
-        let (id, order_code, order_date, model_code, color, is_done, payment_status, notes, updated_at) = r?;
+        let (
+            id,
+            order_code,
+            order_date,
+            model_code,
+            color,
+            is_done,
+            payment_status,
+            unit_price,
+            raw_total_amount,
+            paid_amount,
+            notes,
+            updated_at,
+        ) = r?;
         let mut sizes = sizes_by_lot.remove(&id).unwrap_or_default();
         sizes.sort_by_key(|s| (s.sort_order, s.id));
 
@@ -139,6 +155,14 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
         };
 
         let receiving_count = rec_count_map.get(&id).copied().unwrap_or(0);
+        let total_amount = if raw_total_amount > 0 {
+            raw_total_amount
+        } else if unit_price > 0 {
+            unit_price.saturating_mul(total_ordered)
+        } else {
+            0
+        };
+        let remaining_amount = total_amount - paid_amount;
 
         result.push(OrderLotDto {
             id,
@@ -148,6 +172,10 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             color,
             is_done,
             payment_status,
+            unit_price,
+            total_amount,
+            paid_amount,
+            remaining_amount,
             notes,
             sizes,
             total_ordered,
@@ -186,6 +214,12 @@ pub fn get_dashboard_stats(conn: &Connection) -> AppResult<DashboardStatsDto> {
         .iter()
         .filter(|l| l.payment_status != "paid")
         .count() as i64;
+    let total_order_amount = lots.iter().map(|l| l.total_amount).sum();
+    let total_paid_amount = lots.iter().map(|l| l.paid_amount).sum();
+    let total_unpaid_amount = lots
+        .iter()
+        .map(|l| (l.total_amount - l.paid_amount).max(0))
+        .sum();
     let size_imbalance_lots = lots.iter().filter(|l| l.has_size_imbalance).count() as i64;
 
     let unlinked_receipts: i64 = conn.query_row(
@@ -208,6 +242,9 @@ pub fn get_dashboard_stats(conn: &Connection) -> AppResult<DashboardStatsDto> {
         shortage_lots,
         completed_lots,
         unpaid_lots,
+        total_order_amount,
+        total_paid_amount,
+        total_unpaid_amount,
         unlinked_receipts,
         open_anomalies,
         size_imbalance_lots,
@@ -263,6 +300,24 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
         colors: colors.into_iter().collect(),
         order_codes: codes.into_iter().collect(),
     })
+}
+
+fn compute_lot_amounts(
+    unit_price: i64,
+    total_amount: i64,
+    paid_amount: i64,
+    total_qty: i64,
+) -> (i64, i64, i64) {
+    let up = unit_price.max(0);
+    let total = if total_amount > 0 {
+        total_amount
+    } else if up > 0 {
+        up.saturating_mul(total_qty)
+    } else {
+        0
+    };
+    let paid = paid_amount.max(0);
+    (up, total, paid)
 }
 
 pub fn create_batch_order(
@@ -323,16 +378,42 @@ pub fn create_batch_order(
             )));
         }
 
+        let total_qty: i64 = valid_sizes.iter().map(|(_, q)| *q).sum();
+        let (unit_price, total_amount, paid_amount) = compute_lot_amounts(
+            item.unit_price,
+            item.total_amount,
+            item.paid_amount,
+            total_qty,
+        );
+
         let pay = if item.payment_status.trim().is_empty() {
-            "unpaid".to_string()
+            if total_amount > 0 && paid_amount >= total_amount {
+                "paid".to_string()
+            } else if paid_amount > 0 {
+                "deposited".to_string()
+            } else {
+                "unpaid".to_string()
+            }
         } else {
             item.payment_status.trim().to_string()
         };
 
         tx.execute(
-            "INSERT INTO order_lots (order_code, order_date, model_code, color, is_done, payment_status, notes, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8)",
-            params![order_code, order_date, model_code, color, pay, item.notes.trim(), ts, ts],
+            "INSERT INTO order_lots (order_code, order_date, model_code, color, is_done, payment_status, unit_price, total_amount, paid_amount, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                order_code,
+                order_date,
+                model_code,
+                color,
+                pay,
+                unit_price,
+                total_amount,
+                paid_amount,
+                item.notes.trim(),
+                ts,
+                ts
+            ],
         )?;
         let lot_id = tx.last_insert_rowid();
 
@@ -379,13 +460,21 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
         return Err(AppError::Validation("Cần ít nhất 1 size.".to_string()));
     }
 
+    let total_qty: i64 = valid_sizes.iter().map(|(_, q)| *q).sum();
+    let (unit_price, total_amount, paid_amount) = compute_lot_amounts(
+        input.unit_price,
+        input.total_amount,
+        input.paid_amount,
+        total_qty,
+    );
+
     let ts = now_iso();
     let tx = conn.transaction()?;
 
     let updated = tx.execute(
         "UPDATE order_lots
-         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, is_done = ?5, payment_status = ?6, notes = ?7, updated_at = ?8
-         WHERE id = ?9",
+         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, is_done = ?5, payment_status = ?6, unit_price = ?7, total_amount = ?8, paid_amount = ?9, notes = ?10, updated_at = ?11
+         WHERE id = ?12",
         params![
             order_code,
             order_date,
@@ -393,6 +482,9 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
             color,
             if input.is_done { 1 } else { 0 },
             input.payment_status.trim(),
+            unit_price,
+            total_amount,
+            paid_amount,
             input.notes.trim(),
             ts,
             input.id
@@ -427,24 +519,36 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
 pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppResult<()> {
     let ts = now_iso();
-    let current: Option<(i64, String, String)> = conn
+    let current: Option<(i64, String, i64, i64, i64, String)> = conn
         .query_row(
-            "SELECT is_done, payment_status, notes FROM order_lots WHERE id = ?1",
+            "SELECT is_done, payment_status, unit_price, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
             params![input.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )
         .optional()?;
 
-    let (cur_done, cur_pay, cur_notes) =
+    let (cur_done, cur_pay, cur_unit_price, cur_total_amount, cur_paid_amount, cur_notes) =
         current.ok_or_else(|| AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()))?;
 
     let next_done = input.is_done.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_done);
     let next_pay = input.payment_status.unwrap_or(cur_pay);
+    let next_unit_price = input.unit_price.unwrap_or(cur_unit_price).max(0);
+    let next_total_amount = input.total_amount.unwrap_or(cur_total_amount).max(0);
+    let next_paid_amount = input.paid_amount.unwrap_or(cur_paid_amount).max(0);
     let next_notes = input.notes.unwrap_or(cur_notes);
 
     conn.execute(
-        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, notes = ?3, updated_at = ?4 WHERE id = ?5",
-        params![next_done, next_pay, next_notes, ts, input.id],
+        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, unit_price = ?3, total_amount = ?4, paid_amount = ?5, notes = ?6, updated_at = ?7 WHERE id = ?8",
+        params![
+            next_done,
+            next_pay,
+            next_unit_price,
+            next_total_amount,
+            next_paid_amount,
+            next_notes,
+            ts,
+            input.id
+        ],
     )?;
     Ok(())
 }
@@ -776,12 +880,18 @@ pub fn get_catalog_summary(conn: &Connection) -> AppResult<Vec<CatalogSummaryDto
             total_ordered: 0,
             total_received: 0,
             total_remaining: 0,
+            total_amount: 0,
+            paid_amount: 0,
+            remaining_amount: 0,
             last_order_date: lot.order_date.clone(),
         });
         entry.lot_count += 1;
         entry.total_ordered += lot.total_ordered;
         entry.total_received += lot.total_received;
         entry.total_remaining += lot.total_remaining;
+        entry.total_amount += lot.total_amount;
+        entry.paid_amount += lot.paid_amount;
+        entry.remaining_amount += lot.remaining_amount;
         if lot.order_date > entry.last_order_date {
             entry.last_order_date = lot.order_date.clone();
         }

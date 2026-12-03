@@ -3,7 +3,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto, CreateLotItemInput, PaymentStatus } from "../../types";
 import { SpecularButton } from "../../components/LiquidPrimitives";
-import { todayIso } from "../../utils/format";
+import { formatNumber, formatVnd, parseVndInput, todayIso } from "../../utils/format";
 
 interface CreateOrderModalProps {
   open: boolean;
@@ -18,6 +18,9 @@ function emptyItem(): CreateLotItemInput {
     modelCode: "",
     color: "",
     paymentStatus: "unpaid",
+    unitPrice: 0,
+    totalAmount: 0,
+    paidAmount: 0,
     notes: "",
     sizes: [
       { size: "S", qtyOrdered: 30 },
@@ -25,6 +28,21 @@ function emptyItem(): CreateLotItemInput {
       { size: "L", qtyOrdered: 30 },
     ],
   };
+}
+
+function lotQtySum(sizes: { qtyOrdered: number }[]): number {
+  return sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0);
+}
+
+function suggestPayStatus(
+  totalAmount: number,
+  paidAmount: number,
+  current: PaymentStatus,
+): PaymentStatus {
+  if (totalAmount > 0 && paidAmount >= totalAmount) return "paid";
+  if (paidAmount > 0 && current === "unpaid") return "deposited";
+  if (paidAmount === 0 && totalAmount > 0 && current === "paid") return "unpaid";
+  return current;
 }
 
 export function CreateOrderModal({
@@ -296,7 +314,18 @@ export function CreateOrderModal({
                           ...sz,
                           qtyOrdered: Number.parseInt(e.target.value, 10) || 0,
                         };
-                        updateItem(idx, { sizes: nextSizes });
+                        const nextQty = lotQtySum(nextSizes);
+                        const nextTotal =
+                          item.unitPrice > 0 ? item.unitPrice * nextQty : item.totalAmount;
+                        updateItem(idx, {
+                          sizes: nextSizes,
+                          totalAmount: nextTotal,
+                          paymentStatus: suggestPayStatus(
+                            nextTotal,
+                            item.paidAmount,
+                            item.paymentStatus,
+                          ),
+                        });
                       }}
                     />
                     {item.sizes.length > 1 ? (
@@ -329,6 +358,112 @@ export function CreateOrderModal({
                   <span>Thêm size</span>
                 </button>
               </div>
+
+              <div className="money-input-grid">
+                <div className="field-group">
+                  <label className="field-label" htmlFor={`up-${idx}`}>
+                    Đơn giá / cái (₫)
+                  </label>
+                  <input
+                    id={`up-${idx}`}
+                    type="text"
+                    inputMode="numeric"
+                    className="input-field tabular"
+                    aria-label={`Đơn giá mẫu #${idx + 1}`}
+                    placeholder="0"
+                    value={item.unitPrice > 0 ? formatNumber(item.unitPrice) : ""}
+                    onChange={(e) => {
+                      const unitPrice = parseVndInput(e.target.value);
+                      const qty = lotQtySum(item.sizes);
+                      const nextTotal = unitPrice > 0 ? unitPrice * qty : 0;
+                      updateItem(idx, {
+                        unitPrice,
+                        totalAmount: nextTotal,
+                        paymentStatus: suggestPayStatus(
+                          nextTotal,
+                          item.paidAmount,
+                          item.paymentStatus,
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor={`tot-${idx}`}>
+                    Tổng tiền đơn (₫)
+                  </label>
+                  <input
+                    id={`tot-${idx}`}
+                    type="text"
+                    inputMode="numeric"
+                    className="input-field tabular"
+                    aria-label={`Tổng tiền mẫu #${idx + 1}`}
+                    placeholder="0"
+                    value={item.totalAmount > 0 ? formatNumber(item.totalAmount) : ""}
+                    onChange={(e) => {
+                      const totalAmount = parseVndInput(e.target.value);
+                      updateItem(idx, {
+                        totalAmount,
+                        paymentStatus: suggestPayStatus(
+                          totalAmount,
+                          item.paidAmount,
+                          item.paymentStatus,
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor={`paid-${idx}`}>
+                    Đã thanh toán / cọc (₫)
+                  </label>
+                  <input
+                    id={`paid-${idx}`}
+                    type="text"
+                    inputMode="numeric"
+                    className="input-field tabular"
+                    aria-label={`Đã thanh toán mẫu #${idx + 1}`}
+                    placeholder="0"
+                    value={item.paidAmount > 0 ? formatNumber(item.paidAmount) : ""}
+                    onChange={(e) => {
+                      const paidAmount = parseVndInput(e.target.value);
+                      updateItem(idx, {
+                        paidAmount,
+                        paymentStatus: suggestPayStatus(
+                          item.totalAmount,
+                          paidAmount,
+                          item.paymentStatus,
+                        ),
+                      });
+                    }}
+                  />
+                </div>
+              </div>
+
+              {item.totalAmount > 0 || item.paidAmount > 0 ? (
+                <div
+                  className="tabular"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "12px",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <span>Tổng SL: {formatNumber(lotQtySum(item.sizes))} chiếc</span>
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      color:
+                        item.totalAmount - item.paidAmount > 0 ? "var(--red)" : "var(--green)",
+                    }}
+                  >
+                    {item.totalAmount - item.paidAmount > 0
+                      ? `Còn nợ: ${formatVnd(item.totalAmount - item.paidAmount)}`
+                      : "Đã thanh toán đủ"}
+                  </span>
+                </div>
+              ) : null}
 
               <input
                 type="text"

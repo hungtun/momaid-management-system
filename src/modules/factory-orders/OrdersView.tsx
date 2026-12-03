@@ -11,6 +11,7 @@ import {
   colorSwatchHex,
   formatDateVn,
   formatNumber,
+  formatVndCompact,
   lotStatusInfo,
   paymentBadgeClass,
   paymentLabel,
@@ -18,7 +19,13 @@ import {
 
 export type OrderStatusFilter = "all" | "shortage" | "not_started" | "done" | "anomaly";
 type DisplayMode = "lots" | "flat";
-type SortMode = "date_desc" | "code_desc" | "remaining_desc" | "model_asc";
+type SortMode =
+  | "date_desc"
+  | "code_desc"
+  | "remaining_desc"
+  | "amount_desc"
+  | "debt_desc"
+  | "model_asc";
 
 interface OrdersViewProps {
   lots: OrderLotDto[];
@@ -117,6 +124,12 @@ export function OrdersView({
       if (sortMode === "remaining_desc") {
         return b.totalRemaining - a.totalRemaining || b.id - a.id;
       }
+      if (sortMode === "amount_desc") {
+        return b.totalAmount - a.totalAmount || b.id - a.id;
+      }
+      if (sortMode === "debt_desc") {
+        return b.remainingAmount - a.remainingAmount || b.id - a.id;
+      }
       if (sortMode === "model_asc") {
         return a.modelCode.localeCompare(b.modelCode) || a.color.localeCompare(b.color);
       }
@@ -198,11 +211,19 @@ export function OrdersView({
           <span className="kpi-sub">{formatNumber(stats.shortageLots)} lô đang thiếu</span>
         </div>
         <div className="kpi-cell">
-          <span className="kpi-label">Chưa tất toán</span>
-          <span className="kpi-value" style={{ color: "var(--amber)" }}>
-            {formatNumber(stats.unpaidLots)}
+          <span className="kpi-label">Tổng tiền đơn</span>
+          <span className="kpi-value">{formatVndCompact(stats.totalOrderAmount)}</span>
+          <span className="kpi-sub">Đã TT {formatVndCompact(stats.totalPaidAmount)}</span>
+        </div>
+        <div className="kpi-cell">
+          <span className="kpi-label">Còn nợ xưởng</span>
+          <span
+            className="kpi-value"
+            style={{ color: stats.totalUnpaidAmount > 0 ? "var(--red)" : "var(--green)" }}
+          >
+            {formatVndCompact(stats.totalUnpaidAmount)}
           </span>
-          <span className="kpi-sub">lô cần theo dõi TT</span>
+          <span className="kpi-sub">{formatNumber(stats.unpaidLots)} lô chưa tất toán</span>
         </div>
       </div>
 
@@ -280,6 +301,8 @@ export function OrdersView({
             <option value="date_desc">Mới nhất</option>
             <option value="code_desc">Mã đặt cao → thấp</option>
             <option value="remaining_desc">Thiếu nhiều nhất</option>
+            <option value="amount_desc">Tiền đơn cao → thấp</option>
+            <option value="debt_desc">Còn nợ nhiều nhất</option>
             <option value="model_asc">Theo tên mẫu A → Z</option>
           </select>
 
@@ -309,6 +332,7 @@ export function OrdersView({
             <span>Mẫu & Màu</span>
             <span>Chi tiết theo size (Nhập / Đặt)</span>
             <span>Tổng (Thiếu)</span>
+            <span>Số tiền</span>
             <span>Trạng thái & TT</span>
             <span style={{ textAlign: "right" }}>Thao tác</span>
           </div>
@@ -439,6 +463,34 @@ export function OrdersView({
                               ({lot.totalRemaining > 0 ? `-${lot.totalRemaining}` : `+${Math.abs(lot.totalRemaining)}`})
                             </span>
                           ) : null}
+                        </span>
+                        <span
+                          className="tabular"
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "1px",
+                            fontSize: "12.5px",
+                          }}
+                        >
+                          {lot.totalAmount > 0 ? (
+                            <>
+                              <strong>{formatVndCompact(lot.totalAmount)}</strong>
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  fontWeight: lot.remainingAmount > 0 ? 600 : 400,
+                                  color: lot.remainingAmount > 0 ? "var(--red)" : "var(--green)",
+                                }}
+                              >
+                                {lot.remainingAmount > 0
+                                  ? `Nợ ${formatVndCompact(lot.remainingAmount)}`
+                                  : "Đã TT đủ"}
+                              </span>
+                            </>
+                          ) : (
+                            <span style={{ color: "var(--text-tertiary)" }}>—</span>
+                          )}
                         </span>
                         <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
                           <span className={st.badgeClass}>{st.label}</span>

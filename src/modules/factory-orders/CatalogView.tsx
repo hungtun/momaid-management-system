@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
 import type { CatalogSummaryDto } from "../../types";
-import { colorSwatchHex, formatDateVn, formatNumber } from "../../utils/format";
+import { colorSwatchHex, formatDateVn, formatNumber, formatVnd } from "../../utils/format";
 
 interface CatalogViewProps {
   catalog: CatalogSummaryDto[];
@@ -30,8 +30,21 @@ export function CatalogView({ catalog, onJumpToModel }: CatalogViewProps) {
       const totalOrdered = colors.reduce((s, c) => s + c.totalOrdered, 0);
       const totalReceived = colors.reduce((s, c) => s + c.totalReceived, 0);
       const totalRemaining = colors.reduce((s, c) => s + c.totalRemaining, 0);
+      const totalAmount = colors.reduce((s, c) => s + c.totalAmount, 0);
+      const paidAmount = colors.reduce((s, c) => s + c.paidAmount, 0);
+      const remainingAmount = colors.reduce((s, c) => s + c.remainingAmount, 0);
       const lotCount = colors.reduce((s, c) => s + c.lotCount, 0);
-      return { modelCode, colors, totalOrdered, totalReceived, totalRemaining, lotCount };
+      return {
+        modelCode,
+        colors,
+        totalOrdered,
+        totalReceived,
+        totalRemaining,
+        totalAmount,
+        paidAmount,
+        remainingAmount,
+        lotCount,
+      };
     });
   }, [catalog, search]);
 
@@ -141,6 +154,31 @@ export function CatalogView({ catalog, onJumpToModel }: CatalogViewProps) {
                   Thiếu: {formatNumber(g.totalRemaining)}
                 </span>
               </div>
+
+              {g.totalAmount > 0 ? (
+                <div
+                  className="tabular"
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "12px",
+                    color: "var(--text-secondary)",
+                    background: "rgba(92, 98, 52, 0.06)",
+                    padding: "6px 8px",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  <span>Tổng: {formatVnd(g.totalAmount)}</span>
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      color: g.remainingAmount > 0 ? "var(--red)" : "var(--green)",
+                    }}
+                  >
+                    {g.remainingAmount > 0 ? `Nợ: ${formatVnd(g.remainingAmount)}` : "Đã TT đủ"}
+                  </span>
+                </div>
+              ) : null}
 
               <div style={{ borderTop: "1px solid var(--border-hairline)", paddingTop: "8px", display: "flex", flexDirection: "column", gap: "6px" }}>
                 {g.colors.map((c) => (
