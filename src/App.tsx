@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "./api";
+import logoUrl from "./assets/logo.png";
 import { SpecularButton } from "./components/LiquidPrimitives";
 import { UpdateModal } from "./components/UpdateModal";
 import { FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
@@ -91,7 +92,7 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.1");
+  const [appVersion, setAppVersion] = useState("0.1.2");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -236,7 +237,14 @@ export function App() {
       <aside className="sidebar" aria-label="Điều hướng chính">
         <div>
           <div className="sidebar-drag" data-tauri-drag-region />
-          <div className="brand-header">
+          <div className="brand-header" style={{ justifyContent: "flex-start", gap: "10px" }}>
+            <img
+              src={logoUrl}
+              alt="Logo Momaid"
+              width={32}
+              height={32}
+              style={{ borderRadius: "8px", objectFit: "cover", flexShrink: 0 }}
+            />
             <div>
               <div className="brand-title">Momaid</div>
               <div className="brand-sub">Quản lý Shop Offline</div>

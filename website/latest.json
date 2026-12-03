@@ -1,18 +1,18 @@
 {
-  "version": "0.1.1",
-  "tag_name": "v0.1.1",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.1",
-  "notes": "- Thêm chức năng kiểm tra và cập nhật phiên bản mới trực tiếp ngay trong ứng dụng.\n- Tự động tải bản mới, gỡ cảnh báo Gatekeeper, giữ nguyên dữ liệu SQLite và tự khởi động lại.",
+  "version": "0.1.2",
+  "tag_name": "v0.1.2",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.2",
+  "notes": "Cập nhật bộ nhận diện và logo chính thức Mơmaid trên macOS Dock, giao diện ứng dụng và trang tải.",
   "assets": [
     {
-      "name": "Momaid_0.1.1_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.1/Momaid_0.1.1_aarch64.dmg",
-      "size": 4750423
+      "name": "Momaid_0.1.2_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.2/Momaid_0.1.2_aarch64.dmg",
+      "size": 4778300
     },
     {
-      "name": "Momaid_0.1.1_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.1/Momaid_0.1.1_aarch64.zip",
-      "size": 4722173
+      "name": "Momaid_0.1.2_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.2/Momaid_0.1.2_aarch64.zip",
+      "size": 4738453
     }
   ]
 }
