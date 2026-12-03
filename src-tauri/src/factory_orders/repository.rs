@@ -3,7 +3,8 @@ use crate::factory_orders::csv_import::{norm_code, norm_color, norm_model, norm_
 use crate::factory_orders::models::{
     AnomalyDto, BatchReceiveInput, CatalogOptionsDto, CatalogSummaryDto, CreateBatchOrderInput,
     DashboardStatsDto, OrderLotDto, OrderSizeDto, PatchLotStatusInput, ReceivingEntryDto,
-    UpdateLotInput, UpdateReceivingInput,
+    SavedColorDto, SavedModelDto, UpdateLotInput, UpdateReceivingInput, UpsertSavedColorInput,
+    UpsertSavedModelInput,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{BTreeSet, HashMap};
@@ -16,6 +17,250 @@ fn norm_color_hex(raw: &str) -> String {
     } else {
         String::new()
     }
+}
+
+fn calc_vat(subtotal: i64, vat_rate: i64) -> (i64, i64) {
+    let sub = subtotal.max(0);
+    let rate = vat_rate.clamp(0, 100);
+    let vat = (sub.saturating_mul(rate) + 50) / 100;
+    (vat, sub.saturating_add(vat))
+}
+
+fn auto_save_color(conn: &Connection, color: &str, color_hex: &str, ts: &str) -> AppResult<()> {
+    let clean_name = color.trim();
+    if clean_name.is_empty() {
+        return Ok(());
+    }
+    let norm = norm_color(clean_name);
+    let clean_hex = norm_color_hex(color_hex);
+    let effective_hex = if clean_hex.is_empty() {
+        "#9ca3af".to_string()
+    } else {
+        clean_hex.clone()
+    };
+
+    if clean_hex.is_empty() {
+        conn.execute(
+            "INSERT INTO saved_colors (name, norm_name, hex, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(norm_name) DO UPDATE SET updated_at = excluded.updated_at",
+            params![clean_name, norm, effective_hex, ts, ts],
+        )?;
+    } else {
+        conn.execute(
+            "INSERT INTO saved_colors (name, norm_name, hex, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(norm_name) DO UPDATE SET name = excluded.name, hex = excluded.hex, updated_at = excluded.updated_at",
+            params![clean_name, norm, clean_hex, ts, ts],
+        )?;
+    }
+    Ok(())
+}
+
+fn auto_save_model(conn: &Connection, model_code: &str, unit_price: i64, ts: &str) -> AppResult<()> {
+    let clean_code = norm_model(model_code);
+    if clean_code.is_empty() {
+        return Ok(());
+    }
+    let price = unit_price.max(0);
+    conn.execute(
+        "INSERT INTO saved_models (code, norm_code, display_name, default_unit_price, notes, created_at, updated_at)
+         VALUES (?1, ?2, '', ?3, '', ?4, ?5)
+         ON CONFLICT(norm_code) DO UPDATE SET
+            default_unit_price = CASE WHEN excluded.default_unit_price > 0 THEN excluded.default_unit_price ELSE saved_models.default_unit_price END,
+            updated_at = excluded.updated_at",
+        params![clean_code, clean_code, price, ts, ts],
+    )?;
+    Ok(())
+}
+
+pub fn list_saved_colors(conn: &Connection) -> AppResult<Vec<SavedColorDto>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, hex, updated_at FROM saved_colors ORDER BY LOWER(name) ASC, id ASC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(SavedColorDto {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            hex: r.get(2)?,
+            updated_at: r.get(3)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn upsert_saved_color(
+    conn: &mut Connection,
+    input: UpsertSavedColorInput,
+) -> AppResult<SavedColorDto> {
+    let clean_name = input.name.trim().to_string();
+    if clean_name.is_empty() {
+        return Err(AppError::Validation("Tên màu không được để trống.".to_string()));
+    }
+    let norm = norm_color(&clean_name);
+    let clean_hex = norm_color_hex(&input.hex);
+    let hex = if clean_hex.is_empty() {
+        "#9ca3af".to_string()
+    } else {
+        clean_hex
+    };
+    let ts = now_iso();
+    let tx = conn.transaction()?;
+
+    let id = if let Some(existing_id) = input.id {
+        let conflict: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM saved_colors WHERE norm_name = ?1 AND id != ?2",
+                params![norm, existing_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if conflict.is_some() {
+            return Err(AppError::Validation(format!(
+                "Màu \"{}\" đã tồn tại trong bảng màu.",
+                clean_name
+            )));
+        }
+        let updated = tx.execute(
+            "UPDATE saved_colors SET name = ?1, norm_name = ?2, hex = ?3, updated_at = ?4 WHERE id = ?5",
+            params![clean_name, norm, hex, ts, existing_id],
+        )?;
+        if updated == 0 {
+            return Err(AppError::NotFound("Không tìm thấy màu trong thư viện.".to_string()));
+        }
+        existing_id
+    } else {
+        tx.execute(
+            "INSERT INTO saved_colors (name, norm_name, hex, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(norm_name) DO UPDATE SET name = excluded.name, hex = excluded.hex, updated_at = excluded.updated_at",
+            params![clean_name, norm, hex, ts, ts],
+        )?;
+        tx.query_row(
+            "SELECT id FROM saved_colors WHERE norm_name = ?1",
+            params![norm],
+            |r| r.get(0),
+        )?
+    };
+
+    tx.execute(
+        "UPDATE order_lots SET color_hex = ?1 WHERE LOWER(TRIM(color)) = ?2",
+        params![hex, norm],
+    )?;
+    tx.commit()?;
+
+    Ok(SavedColorDto {
+        id,
+        name: clean_name,
+        hex,
+        updated_at: ts,
+    })
+}
+
+pub fn delete_saved_color(conn: &Connection, id: i64) -> AppResult<()> {
+    let deleted = conn.execute("DELETE FROM saved_colors WHERE id = ?1", params![id])?;
+    if deleted == 0 {
+        return Err(AppError::NotFound("Không tìm thấy màu cần xóa.".to_string()));
+    }
+    Ok(())
+}
+
+pub fn list_saved_models(conn: &Connection) -> AppResult<Vec<SavedModelDto>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, code, display_name, default_unit_price, notes, updated_at
+         FROM saved_models
+         ORDER BY code ASC, id ASC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(SavedModelDto {
+            id: r.get(0)?,
+            code: r.get(1)?,
+            display_name: r.get(2)?,
+            default_unit_price: r.get(3)?,
+            notes: r.get(4)?,
+            updated_at: r.get(5)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn upsert_saved_model(conn: &Connection, input: UpsertSavedModelInput) -> AppResult<SavedModelDto> {
+    let clean_code = norm_model(&input.code);
+    if clean_code.is_empty() {
+        return Err(AppError::Validation("Mã mẫu không được để trống.".to_string()));
+    }
+    let display_name = input.display_name.trim().to_string();
+    let price = input.default_unit_price.max(0);
+    let notes = input.notes.trim().to_string();
+    let ts = now_iso();
+
+    let id = if let Some(existing_id) = input.id {
+        let conflict: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM saved_models WHERE norm_code = ?1 AND id != ?2",
+                params![clean_code, existing_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if conflict.is_some() {
+            return Err(AppError::Validation(format!(
+                "Mẫu \"{}\" đã tồn tại trong thư viện.",
+                clean_code
+            )));
+        }
+        let updated = conn.execute(
+            "UPDATE saved_models
+             SET code = ?1, norm_code = ?2, display_name = ?3, default_unit_price = ?4, notes = ?5, updated_at = ?6
+             WHERE id = ?7",
+            params![clean_code, clean_code, display_name, price, notes, ts, existing_id],
+        )?;
+        if updated == 0 {
+            return Err(AppError::NotFound("Không tìm thấy mẫu trong thư viện.".to_string()));
+        }
+        existing_id
+    } else {
+        conn.execute(
+            "INSERT INTO saved_models (code, norm_code, display_name, default_unit_price, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(norm_code) DO UPDATE SET
+                code = excluded.code,
+                display_name = excluded.display_name,
+                default_unit_price = excluded.default_unit_price,
+                notes = excluded.notes,
+                updated_at = excluded.updated_at",
+            params![clean_code, clean_code, display_name, price, notes, ts, ts],
+        )?;
+        conn.query_row(
+            "SELECT id FROM saved_models WHERE norm_code = ?1",
+            params![clean_code],
+            |r| r.get(0),
+        )?
+    };
+
+    Ok(SavedModelDto {
+        id,
+        code: clean_code,
+        display_name,
+        default_unit_price: price,
+        notes,
+        updated_at: ts,
+    })
+}
+
+pub fn delete_saved_model(conn: &Connection, id: i64) -> AppResult<()> {
+    let deleted = conn.execute("DELETE FROM saved_models WHERE id = ?1", params![id])?;
+    if deleted == 0 {
+        return Err(AppError::NotFound("Không tìm thấy mẫu cần xóa.".to_string()));
+    }
+    Ok(())
 }
 
 pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
@@ -104,7 +349,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
 
     // 3. Load lots
     let mut stmt = conn.prepare(
-        "SELECT id, order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, total_amount, paid_amount, notes, updated_at
+        "SELECT id, order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, updated_at
          FROM order_lots
          ORDER BY order_date DESC, id DESC",
     )?;
@@ -121,8 +366,10 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             row.get::<_, i64>(8)?,
             row.get::<_, i64>(9)?,
             row.get::<_, i64>(10)?,
-            row.get::<_, String>(11)?,
-            row.get::<_, String>(12)?,
+            row.get::<_, i64>(11)?,
+            row.get::<_, i64>(12)?,
+            row.get::<_, String>(13)?,
+            row.get::<_, String>(14)?,
         ))
     })?;
 
@@ -138,6 +385,8 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             is_done,
             payment_status,
             unit_price,
+            raw_subtotal_amount,
+            raw_vat_rate,
             raw_total_amount,
             paid_amount,
             notes,
@@ -167,13 +416,17 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
         };
 
         let receiving_count = rec_count_map.get(&id).copied().unwrap_or(0);
-        let total_amount = if raw_total_amount > 0 {
-            raw_total_amount
+        let subtotal_amount = if raw_subtotal_amount > 0 {
+            raw_subtotal_amount
         } else if unit_price > 0 {
             unit_price.saturating_mul(total_ordered)
+        } else if raw_total_amount > 0 {
+            raw_total_amount
         } else {
             0
         };
+        let vat_rate = raw_vat_rate.clamp(0, 100);
+        let (vat_amount, total_amount) = calc_vat(subtotal_amount, vat_rate);
         let remaining_amount = total_amount - paid_amount;
 
         result.push(OrderLotDto {
@@ -186,6 +439,9 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             is_done,
             payment_status,
             unit_price,
+            subtotal_amount,
+            vat_rate,
+            vat_amount,
             total_amount,
             paid_amount,
             remaining_amount,
@@ -288,6 +544,9 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
     let mut codes = BTreeSet::new();
     let mut color_swatches: HashMap<String, String> = HashMap::new();
 
+    let saved_colors = list_saved_colors(conn)?;
+    let saved_models = list_saved_models(conn)?;
+
     let mut stmt = conn.prepare("SELECT order_code, model_code, color, color_hex FROM order_lots ORDER BY id ASC")?;
     let rows = stmt.query_map([], |r| {
         Ok((
@@ -314,30 +573,49 @@ pub fn get_catalog_options(conn: &Connection) -> AppResult<CatalogOptionsDto> {
         }
     }
 
+    for sc in &saved_colors {
+        colors.insert(sc.name.clone());
+        let clean_hex = norm_color_hex(&sc.hex);
+        if !clean_hex.is_empty() {
+            color_swatches.insert(norm_color(&sc.name), clean_hex);
+        }
+    }
+    for sm in &saved_models {
+        models.insert(sm.code.clone());
+    }
+
     Ok(CatalogOptionsDto {
         model_codes: models.into_iter().collect(),
         colors: colors.into_iter().collect(),
         color_swatches,
+        saved_colors,
+        saved_models,
         order_codes: codes.into_iter().collect(),
     })
 }
 
 fn compute_lot_amounts(
     unit_price: i64,
+    subtotal_amount: i64,
     total_amount: i64,
     paid_amount: i64,
+    vat_rate: i64,
     total_qty: i64,
-) -> (i64, i64, i64) {
+) -> (i64, i64, i64, i64, i64) {
     let up = unit_price.max(0);
-    let total = if total_amount > 0 {
-        total_amount
+    let rate = vat_rate.clamp(0, 100);
+    let subtotal = if subtotal_amount > 0 {
+        subtotal_amount
     } else if up > 0 {
         up.saturating_mul(total_qty)
+    } else if total_amount > 0 {
+        total_amount
     } else {
         0
     };
+    let (_, final_total) = calc_vat(subtotal, rate);
     let paid = paid_amount.max(0);
-    (up, total, paid)
+    (up, subtotal, rate, final_total, paid)
 }
 
 pub fn create_batch_order(
@@ -400,12 +678,15 @@ pub fn create_batch_order(
         }
 
         let total_qty: i64 = valid_sizes.iter().map(|(_, q)| *q).sum();
-        let (unit_price, total_amount, paid_amount) = compute_lot_amounts(
-            item.unit_price,
-            item.total_amount,
-            item.paid_amount,
-            total_qty,
-        );
+        let (unit_price, subtotal_amount, vat_rate, total_amount, paid_amount) =
+            compute_lot_amounts(
+                item.unit_price,
+                item.subtotal_amount,
+                item.total_amount,
+                item.paid_amount,
+                item.vat_rate,
+                total_qty,
+            );
 
         let pay = if item.payment_status.trim().is_empty() {
             if total_amount > 0 && paid_amount >= total_amount {
@@ -420,8 +701,8 @@ pub fn create_batch_order(
         };
 
         tx.execute(
-            "INSERT INTO order_lots (order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, total_amount, paid_amount, notes, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            "INSERT INTO order_lots (order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 order_code,
                 order_date,
@@ -430,6 +711,8 @@ pub fn create_batch_order(
                 color_hex,
                 pay,
                 unit_price,
+                subtotal_amount,
+                vat_rate,
                 total_amount,
                 paid_amount,
                 item.notes.trim(),
@@ -438,6 +721,8 @@ pub fn create_batch_order(
             ],
         )?;
         let lot_id = tx.last_insert_rowid();
+        auto_save_color(&tx, &color, &color_hex, &ts)?;
+        auto_save_model(&tx, &model_code, unit_price, &ts)?;
 
         let mut seen = std::collections::HashSet::new();
         for (sz, qty) in valid_sizes {
@@ -484,10 +769,12 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
     }
 
     let total_qty: i64 = valid_sizes.iter().map(|(_, q)| *q).sum();
-    let (unit_price, total_amount, paid_amount) = compute_lot_amounts(
+    let (unit_price, subtotal_amount, vat_rate, total_amount, paid_amount) = compute_lot_amounts(
         input.unit_price,
+        input.subtotal_amount,
         input.total_amount,
         input.paid_amount,
+        input.vat_rate,
         total_qty,
     );
 
@@ -496,8 +783,8 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
     let updated = tx.execute(
         "UPDATE order_lots
-         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, color_hex = ?5, is_done = ?6, payment_status = ?7, unit_price = ?8, total_amount = ?9, paid_amount = ?10, notes = ?11, updated_at = ?12
-         WHERE id = ?13",
+         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, color_hex = ?5, is_done = ?6, payment_status = ?7, unit_price = ?8, subtotal_amount = ?9, vat_rate = ?10, total_amount = ?11, paid_amount = ?12, notes = ?13, updated_at = ?14
+         WHERE id = ?15",
         params![
             order_code,
             order_date,
@@ -507,6 +794,8 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
             if input.is_done { 1 } else { 0 },
             input.payment_status.trim(),
             unit_price,
+            subtotal_amount,
+            vat_rate,
             total_amount,
             paid_amount,
             input.notes.trim(),
@@ -517,6 +806,8 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
     if updated == 0 {
         return Err(AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()));
     }
+    auto_save_color(&tx, &color, &color_hex, &ts)?;
+    auto_save_model(&tx, &model_code, unit_price, &ts)?;
 
     // Keep linked receiving entries synchronized with lot metadata
     tx.execute(
@@ -543,19 +834,35 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
 pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppResult<()> {
     let ts = now_iso();
-    let current: Option<(i64, String, String, i64, i64, i64, String)> = conn
+    let current: Option<(i64, String, String, String, i64, i64, i64, i64, i64, String)> = conn
         .query_row(
-            "SELECT is_done, payment_status, color_hex, unit_price, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
+            "SELECT is_done, payment_status, color, color_hex, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
             params![input.id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                ))
+            },
         )
         .optional()?;
 
     let (
         cur_done,
         cur_pay,
+        cur_color,
         cur_color_hex,
         cur_unit_price,
+        cur_subtotal_amount,
+        cur_vat_rate,
         cur_total_amount,
         cur_paid_amount,
         cur_notes,
@@ -563,22 +870,59 @@ pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppRes
 
     let next_done = input.is_done.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_done);
     let next_pay = input.payment_status.unwrap_or(cur_pay);
+    let color_hex_changed = input.color_hex.is_some();
     let next_color_hex = input
         .color_hex
         .map(|c| norm_color_hex(&c))
         .unwrap_or(cur_color_hex);
     let next_unit_price = input.unit_price.unwrap_or(cur_unit_price).max(0);
-    let next_total_amount = input.total_amount.unwrap_or(cur_total_amount).max(0);
+    let next_vat_rate = input.vat_rate.unwrap_or(cur_vat_rate).clamp(0, 100);
+
+    let lot_qty: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(qty_ordered), 0) FROM order_sizes WHERE lot_id = ?1",
+        params![input.id],
+        |r| r.get(0),
+    )?;
+
+    let next_subtotal = if let Some(sub) = input.subtotal_amount {
+        sub.max(0)
+    } else if let Some(up) = input.unit_price {
+        if up > 0 {
+            up.max(0).saturating_mul(lot_qty)
+        } else {
+            cur_subtotal_amount
+        }
+    } else if cur_subtotal_amount > 0 {
+        cur_subtotal_amount
+    } else if cur_unit_price > 0 {
+        cur_unit_price.saturating_mul(lot_qty)
+    } else {
+        cur_total_amount
+    };
+
+    let next_total_amount = if input.subtotal_amount.is_some()
+        || input.unit_price.is_some()
+        || input.vat_rate.is_some()
+        || input.total_amount.is_none()
+    {
+        calc_vat(next_subtotal, next_vat_rate).1
+    } else {
+        input.total_amount.unwrap_or(cur_total_amount).max(0)
+    };
     let next_paid_amount = input.paid_amount.unwrap_or(cur_paid_amount).max(0);
     let next_notes = input.notes.unwrap_or(cur_notes);
 
     conn.execute(
-        "UPDATE order_lots SET is_done = ?1, payment_status = ?2, color_hex = ?3, unit_price = ?4, total_amount = ?5, paid_amount = ?6, notes = ?7, updated_at = ?8 WHERE id = ?9",
+        "UPDATE order_lots
+         SET is_done = ?1, payment_status = ?2, color_hex = ?3, unit_price = ?4, subtotal_amount = ?5, vat_rate = ?6, total_amount = ?7, paid_amount = ?8, notes = ?9, updated_at = ?10
+         WHERE id = ?11",
         params![
             next_done,
             next_pay,
             next_color_hex,
             next_unit_price,
+            next_subtotal,
+            next_vat_rate,
             next_total_amount,
             next_paid_amount,
             next_notes,
@@ -586,6 +930,9 @@ pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppRes
             input.id
         ],
     )?;
+    if color_hex_changed && !next_color_hex.is_empty() {
+        auto_save_color(conn, &cur_color, &next_color_hex, &ts)?;
+    }
     Ok(())
 }
 

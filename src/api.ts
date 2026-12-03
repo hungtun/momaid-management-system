@@ -12,10 +12,14 @@ import type {
   OrderLotDto,
   PatchLotStatusInput,
   ReceivingEntryDto,
+  SavedColorDto,
+  SavedModelDto,
   InstallOutcome,
   UpdateCheckResultDto,
   UpdateLotInput,
   UpdateReceivingInput,
+  UpsertSavedColorInput,
+  UpsertSavedModelInput,
 } from "./types";
 
 export const api = {
@@ -70,6 +74,14 @@ export const api = {
   clearAllData: () => invoke<void>("clear_all_data"),
   exportData: (req: ExportRequest) => invoke<string>("export_data", { req }),
   revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
+  listSavedColors: () => invoke<SavedColorDto[]>("list_saved_colors"),
+  upsertSavedColor: (input: UpsertSavedColorInput) =>
+    invoke<SavedColorDto>("upsert_saved_color", { input }),
+  deleteSavedColor: (id: number) => invoke<void>("delete_saved_color", { id }),
+  listSavedModels: () => invoke<SavedModelDto[]>("list_saved_models"),
+  upsertSavedModel: (input: UpsertSavedModelInput) =>
+    invoke<SavedModelDto>("upsert_saved_model", { input }),
+  deleteSavedModel: (id: number) => invoke<void>("delete_saved_model", { id }),
   getAppVersion: () => invoke<string>("get_app_version"),
   checkForUpdates: () => invoke<UpdateCheckResultDto>("check_for_updates"),
   installUpdate: (url: string, totalBytes: number | null) =>

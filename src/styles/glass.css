@@ -54,10 +54,9 @@
   cursor: pointer;
   user-select: none;
   box-shadow: var(--specular-top), var(--shadow-pill);
-  transition: transform 0.16s var(--ease-spring),
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
+  transition: transform 0.1s var(--ease-out),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .btn-glass:hover:not(:disabled) {
@@ -66,7 +65,7 @@
 }
 
 .btn-glass:active:not(:disabled) {
-  transform: scale(0.965);
+  transform: scale(0.97);
 }
 
 .btn-glass:disabled {
@@ -96,9 +95,8 @@
   user-select: none;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34),
     0 2px 8px rgba(0, 0, 0, 0.16);
-  transition: transform 0.16s var(--ease-spring),
-    background-color 0.16s ease,
-    box-shadow 0.16s ease;
+  transition: transform 0.1s var(--ease-out),
+    background-color 0.15s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -106,7 +104,7 @@
 }
 
 .btn-primary:active:not(:disabled) {
-  transform: scale(0.965);
+  transform: scale(0.97);
 }
 
 .btn-primary:disabled {
@@ -258,7 +256,7 @@
 @keyframes glass-slide-left {
   from {
     opacity: 0;
-    transform: translateX(20px);
+    transform: translateX(24px);
   }
   to {
     opacity: 1;
@@ -266,14 +264,37 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .backdrop-scrim {
-    animation: glass-fade-in 0.16s ease-out;
+@keyframes glass-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
   }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.backdrop-scrim {
+  animation: glass-fade-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
   .modal-card {
-    animation: glass-pop-in 0.22s var(--ease-spring);
+    animation: glass-pop-in 0.22s var(--ease-out);
   }
   .inspector-drawer {
-    animation: glass-slide-left 0.22s var(--ease-spring);
+    animation: glass-slide-left 0.26s var(--ease-drawer);
+  }
+  .toast-item {
+    animation: glass-toast-in 0.22s var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card,
+  .inspector-drawer,
+  .toast-item {
+    animation: glass-fade-in 0.14s ease-out;
   }
 }

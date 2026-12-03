@@ -19,8 +19,27 @@ export function LiquidSegmented<T extends string>({
   options,
   ariaLabel,
 }: LiquidSegmentedProps<T>) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (options.length < 2) return;
+    const curIndex = options.findIndex((o) => o.value === value);
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") nextIndex = (curIndex + 1) % options.length;
+    else if (e.key === "ArrowLeft") nextIndex = (curIndex - 1 + options.length) % options.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = options.length - 1;
+    if (nextIndex !== null) {
+      e.preventDefault();
+      onChange(options[nextIndex].value);
+    }
+  };
+
   return (
-    <div className="liquid-segmented" role="group" aria-label={ariaLabel}>
+    <div
+      className="liquid-segmented"
+      role="group"
+      aria-label={ariaLabel}
+      onKeyDown={handleKeyDown}
+    >
       {options.map((opt) => {
         const active = opt.value === value;
         return (

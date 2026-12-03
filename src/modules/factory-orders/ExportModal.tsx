@@ -63,6 +63,7 @@ export function ExportModal({ open, onClose, onExported }: ExportModalProps) {
       <div
         className="glass-modal modal-card modal-card-sm"
         role="dialog"
+        aria-modal="true"
         aria-label="Xuất dữ liệu ra file Excel hoặc CSV"
       >
         <div className="modal-header">

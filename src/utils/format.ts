@@ -29,6 +29,22 @@ export function formatVndCompact(n: number): string {
   return `${sign}${numFmt.format(Math.round(abs))}₫`;
 }
 
+export const DEFAULT_VAT_RATE = 8;
+
+export function calcVatTotals(
+  subtotalInput: number,
+  vatRateInput: number = DEFAULT_VAT_RATE,
+): { subtotal: number; vatAmount: number; totalAmount: number } {
+  const subtotal = Math.max(0, Math.round(Number.isFinite(subtotalInput) ? subtotalInput : 0));
+  const rate = Math.min(100, Math.max(0, Math.round(Number.isFinite(vatRateInput) ? vatRateInput : 0)));
+  const vatAmount = Math.round((subtotal * rate) / 100);
+  return {
+    subtotal,
+    vatAmount,
+    totalAmount: subtotal + vatAmount,
+  };
+}
+
 export function parseVndInput(raw: string): number {
   const digits = raw.replace(/[^\d]/g, "");
   if (!digits) return 0;
@@ -63,6 +79,19 @@ export function paymentLabel(status: PaymentStatus | string): string {
       return "Đã cọc";
     default:
       return "Chưa thanh toán";
+  }
+}
+
+export function paymentShortLabel(status: PaymentStatus | string): string {
+  switch (status) {
+    case "paid":
+      return "Đã TT";
+    case "partial":
+      return "TT 1 phần";
+    case "deposited":
+      return "Đã cọc";
+    default:
+      return "Chưa TT";
   }
 }
 

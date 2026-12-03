@@ -7,7 +7,8 @@ mod tests {
     };
     use crate::factory_orders::models::{
         BatchReceiveInput, CreateBatchOrderInput, CreateLotItemInput, PatchLotStatusInput,
-        ReceiveLineInput, SizeInput, UpdateReceivingInput,
+        ReceiveLineInput, SizeInput, UpdateReceivingInput, UpsertSavedColorInput,
+        UpsertSavedModelInput,
     };
     use crate::factory_orders::repository;
     use rusqlite::Connection;
@@ -139,6 +140,8 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                     color_hex: "2F6F4E".to_string(),
                     payment_status: "deposited".to_string(),
                     unit_price: 120_000,
+                    subtotal_amount: 0,
+                    vat_rate: 8,
                     total_amount: 0,
                     paid_amount: 2_000_000,
                     notes: "Đặt test".to_string(),
@@ -216,14 +219,17 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         assert_eq!(lot2.total_remaining, 25);
         assert_eq!(lot2.color_hex, "#2f6f4e");
         assert_eq!(lot2.unit_price, 120_000);
-        assert_eq!(lot2.total_amount, 6_000_000);
+        assert_eq!(lot2.subtotal_amount, 6_000_000);
+        assert_eq!(lot2.vat_rate, 8);
+        assert_eq!(lot2.vat_amount, 480_000);
+        assert_eq!(lot2.total_amount, 6_480_000);
         assert_eq!(lot2.paid_amount, 2_000_000);
-        assert_eq!(lot2.remaining_amount, 4_000_000);
+        assert_eq!(lot2.remaining_amount, 4_480_000);
 
         let stats = repository::get_dashboard_stats(&conn).expect("stats");
-        assert_eq!(stats.total_order_amount, 6_000_000);
+        assert_eq!(stats.total_order_amount, 6_480_000);
         assert_eq!(stats.total_paid_amount, 2_000_000);
-        assert_eq!(stats.total_unpaid_amount, 4_000_000);
+        assert_eq!(stats.total_unpaid_amount, 4_480_000);
 
         let tmp_dir = std::env::temp_dir();
         let orders_csv_path: PathBuf = tmp_dir.join("momaid_test_orders.csv");
@@ -247,8 +253,8 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         assert_eq!(&orders_bytes[0..3], &[0xEF, 0xBB, 0xBF]);
         let orders_text = String::from_utf8_lossy(&orders_bytes);
         assert!(orders_text.contains("Ngày đặt,Mã đặt,Mẫu"));
-        assert!(orders_text.contains("Đơn giá,Tổng tiền,Đã thanh toán,Còn nợ"));
-        assert!(orders_text.contains("6000000"));
+        assert!(orders_text.contains("Đơn giá,Tiền hàng,VAT,Tổng tiền (VAT),Đã thanh toán,Còn nợ"));
+        assert!(orders_text.contains("6480000"));
 
         let xlsx_bytes = std::fs::read(&xlsx_path).unwrap();
         assert!(xlsx_bytes.len() > 2000);
@@ -298,8 +304,10 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
                 payment_status: Some("paid".to_string()),
                 color_hex: Some("#A3483B".to_string()),
                 unit_price: Some(150_000),
-                total_amount: Some(3_000_000),
-                paid_amount: Some(3_000_000),
+                subtotal_amount: Some(3_000_000),
+                vat_rate: Some(8),
+                total_amount: None,
+                paid_amount: Some(3_240_000),
                 notes: None,
             },
         )
@@ -308,8 +316,94 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let updated = repository::list_order_lots(&conn).expect("list updated");
         assert_eq!(updated[0].payment_status, "paid");
         assert_eq!(updated[0].color_hex, "#a3483b");
-        assert_eq!(updated[0].total_amount, 3_000_000);
-        assert_eq!(updated[0].paid_amount, 3_000_000);
+        assert_eq!(updated[0].subtotal_amount, 3_000_000);
+        assert_eq!(updated[0].vat_amount, 240_000);
+        assert_eq!(updated[0].total_amount, 3_240_000);
+        assert_eq!(updated[0].paid_amount, 3_240_000);
         assert_eq!(updated[0].remaining_amount, 0);
+    }
+
+    #[test]
+    fn test_saved_colors_and_models_library_persistence() {
+        let mut conn = memory_db();
+
+        let saved_color = repository::upsert_saved_color(
+            &mut conn,
+            UpsertSavedColorInput {
+                id: None,
+                name: "Be sữa".to_string(),
+                hex: "#E8DCC8".to_string(),
+            },
+        )
+        .expect("save color");
+        assert_eq!(saved_color.hex, "#e8dcc8");
+
+        let saved_model = repository::upsert_saved_model(
+            &conn,
+            UpsertSavedModelInput {
+                id: None,
+                code: "blz01".to_string(),
+                display_name: "Blazer cổ K".to_string(),
+                default_unit_price: 210_000,
+                notes: "Vải tuyết mưa".to_string(),
+            },
+        )
+        .expect("save model");
+        assert_eq!(saved_model.code, "BLZ01");
+        assert_eq!(saved_model.default_unit_price, 210_000);
+
+        let created = repository::create_batch_order(
+            &mut conn,
+            CreateBatchOrderInput {
+                order_code: "mm50".to_string(),
+                order_date: "2026-12-03".to_string(),
+                items: vec![CreateLotItemInput {
+                    model_code: "blz01".to_string(),
+                    color: "Be sữa".to_string(),
+                    color_hex: "#e8dcc8".to_string(),
+                    payment_status: "unpaid".to_string(),
+                    unit_price: 210_000,
+                    subtotal_amount: 0,
+                    vat_rate: 0,
+                    total_amount: 0,
+                    paid_amount: 0,
+                    notes: "".to_string(),
+                    sizes: vec![SizeInput {
+                        size: "S".to_string(),
+                        qty_ordered: 10,
+                    }],
+                }],
+            },
+        )
+        .expect("create order with vat 0");
+        assert_eq!(created.len(), 1);
+        let lot = &repository::list_order_lots(&conn).unwrap()[0];
+        assert_eq!(lot.subtotal_amount, 2_100_000);
+        assert_eq!(lot.vat_amount, 0);
+        assert_eq!(lot.total_amount, 2_100_000);
+
+        // Updating saved color hex syncs matching order lots
+        repository::upsert_saved_color(
+            &mut conn,
+            UpsertSavedColorInput {
+                id: Some(saved_color.id),
+                name: "Be sữa".to_string(),
+                hex: "#d5c4a1".to_string(),
+            },
+        )
+        .expect("update saved color");
+        let synced_lot = &repository::list_order_lots(&conn).unwrap()[0];
+        assert_eq!(synced_lot.color_hex, "#d5c4a1");
+
+        // clear_all_data removes orders/receipts but preserves saved library
+        repository::clear_all_data(&mut conn).expect("clear data");
+        assert!(repository::list_order_lots(&conn).unwrap().is_empty());
+        assert_eq!(repository::list_saved_colors(&conn).unwrap().len(), 1);
+        assert_eq!(repository::list_saved_models(&conn).unwrap().len(), 1);
+
+        repository::delete_saved_color(&conn, saved_color.id).expect("delete color");
+        repository::delete_saved_model(&conn, saved_model.id).expect("delete model");
+        assert!(repository::list_saved_colors(&conn).unwrap().is_empty());
+        assert!(repository::list_saved_models(&conn).unwrap().is_empty());
     }
 }

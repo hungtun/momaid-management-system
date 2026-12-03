@@ -6,7 +6,8 @@ use crate::factory_orders::exporter::{
 use crate::factory_orders::models::{
     AnomalyDto, BatchReceiveInput, CatalogOptionsDto, CatalogSummaryDto, CreateBatchOrderInput,
     DashboardStatsDto, ExportRequest, ImportPreviewDto, ImportResultDto, OrderLotDto,
-    PatchLotStatusInput, ReceivingEntryDto, UpdateLotInput, UpdateReceivingInput,
+    PatchLotStatusInput, ReceivingEntryDto, SavedColorDto, SavedModelDto, UpdateLotInput,
+    UpdateReceivingInput, UpsertSavedColorInput, UpsertSavedModelInput,
 };
 use crate::factory_orders::repository;
 use rusqlite::Connection;
@@ -239,4 +240,46 @@ pub fn reveal_in_finder(path: String) -> Result<(), String> {
         let _ = path;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_saved_colors(state: State<'_, DbState>) -> Result<Vec<SavedColorDto>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::list_saved_colors(&conn).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn upsert_saved_color(
+    state: State<'_, DbState>,
+    input: UpsertSavedColorInput,
+) -> Result<SavedColorDto, String> {
+    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::upsert_saved_color(&mut conn, input).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn delete_saved_color(state: State<'_, DbState>, id: i64) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::delete_saved_color(&conn, id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn list_saved_models(state: State<'_, DbState>) -> Result<Vec<SavedModelDto>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::list_saved_models(&conn).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn upsert_saved_model(
+    state: State<'_, DbState>,
+    input: UpsertSavedModelInput,
+) -> Result<SavedModelDto, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::upsert_saved_model(&conn, input).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn delete_saved_model(state: State<'_, DbState>, id: i64) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repository::delete_saved_model(&conn, id).map_err(map_err)
 }

@@ -1,10 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto, CreateLotItemInput, PaymentStatus } from "../../types";
 import { ColorInput } from "../../components/ColorInput";
 import { SpecularButton } from "../../components/LiquidPrimitives";
-import { formatNumber, formatVnd, parseVndInput, todayIso } from "../../utils/format";
+import { ModelCombobox } from "../../components/ModelCombobox";
+import {
+  DEFAULT_VAT_RATE,
+  calcVatTotals,
+  formatNumber,
+  formatVnd,
+  parseVndInput,
+  todayIso,
+} from "../../utils/format";
 
 interface CreateOrderModalProps {
   open: boolean;
@@ -21,6 +29,8 @@ function emptyItem(): CreateLotItemInput {
     colorHex: "",
     paymentStatus: "unpaid",
     unitPrice: 0,
+    subtotalAmount: 0,
+    vatRate: DEFAULT_VAT_RATE,
     totalAmount: 0,
     paidAmount: 0,
     notes: "",
@@ -70,6 +80,22 @@ export function CreateOrderModal({
       .then((next) => setOrderCode(next))
       .catch(() => setOrderCode("mm1"));
   }, [open]);
+
+  const recentModels = useMemo(
+    () =>
+      [...options.savedModels]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+        .slice(0, 3),
+    [options.savedModels],
+  );
+
+  const recentColors = useMemo(
+    () =>
+      [...options.savedColors]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+        .slice(0, 3),
+    [options.savedColors],
+  );
 
   if (!open) return null;
 
@@ -122,6 +148,7 @@ export function CreateOrderModal({
       <form
         className="glass-modal modal-card"
         role="dialog"
+        aria-modal="true"
         aria-label="Tạo đơn đặt xưởng mới"
         onSubmit={handleSubmit}
       >
@@ -175,17 +202,6 @@ export function CreateOrderModal({
             </div>
           </div>
 
-          <datalist id="model-codes-list">
-            {options.modelCodes.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
-          <datalist id="colors-list">
-            {options.colors.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-
           {items.map((item, idx) => (
             <div
               key={idx}
@@ -237,17 +253,92 @@ export function CreateOrderModal({
                   <label className="field-label" htmlFor={`m-${idx}`}>
                     Mẫu
                   </label>
-                  <input
+                  <ModelCombobox
                     id={`m-${idx}`}
-                    type="text"
-                    list="model-codes-list"
-                    className="input-field"
-                    aria-label={`Mã mẫu #${idx + 1}`}
-                    placeholder="VD: MMS"
                     value={item.modelCode}
-                    onChange={(e) => updateItem(idx, { modelCode: e.target.value.toUpperCase() })}
+                    savedModels={options.savedModels}
+                    ariaLabel={`Mã mẫu #${idx + 1}`}
+                    placeholder="VD: MMS"
+                    onChangeText={(code) => {
+                      const matched = options.savedModels.find(
+                        (m) => m.code.toUpperCase() === code.trim(),
+                      );
+                      if (matched && matched.defaultUnitPrice > 0 && item.unitPrice === 0) {
+                        const qty = lotQtySum(item.sizes);
+                        const subtotalAmount = matched.defaultUnitPrice * qty;
+                        const { totalAmount } = calcVatTotals(subtotalAmount, item.vatRate);
+                        updateItem(idx, {
+                          modelCode: code,
+                          unitPrice: matched.defaultUnitPrice,
+                          subtotalAmount,
+                          totalAmount,
+                          paymentStatus: suggestPayStatus(
+                            totalAmount,
+                            item.paidAmount,
+                            item.paymentStatus,
+                          ),
+                        });
+                      } else {
+                        updateItem(idx, { modelCode: code });
+                      }
+                    }}
+                    onSelectModel={(sm) => {
+                      const nextUp =
+                        sm.defaultUnitPrice > 0 && item.unitPrice === 0
+                          ? sm.defaultUnitPrice
+                          : item.unitPrice;
+                      const qty = lotQtySum(item.sizes);
+                      const nextSub = nextUp > 0 ? nextUp * qty : item.subtotalAmount;
+                      const { totalAmount } = calcVatTotals(nextSub, item.vatRate);
+                      updateItem(idx, {
+                        modelCode: sm.code,
+                        unitPrice: nextUp,
+                        subtotalAmount: nextSub,
+                        totalAmount,
+                        paymentStatus: suggestPayStatus(
+                          totalAmount,
+                          item.paidAmount,
+                          item.paymentStatus,
+                        ),
+                      });
+                    }}
                     required
                   />
+                  {recentModels.length > 0 ? (
+                    <div className="saved-chip-row">
+                      {recentModels.map((sm) => (
+                        <button
+                          key={sm.id}
+                          type="button"
+                          className="saved-chip"
+                          data-active={item.modelCode === sm.code}
+                          title={sm.displayName || sm.code}
+                          onClick={() => {
+                            const nextUp =
+                              sm.defaultUnitPrice > 0 && item.unitPrice === 0
+                                ? sm.defaultUnitPrice
+                                : item.unitPrice;
+                            const qty = lotQtySum(item.sizes);
+                            const nextSub = nextUp > 0 ? nextUp * qty : item.subtotalAmount;
+                            const { totalAmount } = calcVatTotals(nextSub, item.vatRate);
+                            updateItem(idx, {
+                              modelCode: sm.code,
+                              unitPrice: nextUp,
+                              subtotalAmount: nextSub,
+                              totalAmount,
+                              paymentStatus: suggestPayStatus(
+                                totalAmount,
+                                item.paidAmount,
+                                item.paymentStatus,
+                              ),
+                            });
+                          }}
+                        >
+                          <span className="truncate">{sm.code}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor={`c-${idx}`}>
@@ -255,10 +346,13 @@ export function CreateOrderModal({
                   </label>
                   <ColorInput
                     id={`c-${idx}`}
-                    listId="colors-list"
                     value={item.color}
                     colorHex={item.colorHex}
                     savedSwatches={options.colorSwatches}
+                    savedColors={options.savedColors}
+                    onSelectSavedColor={(sc) =>
+                      updateItem(idx, { color: sc.name, colorHex: sc.hex })
+                    }
                     textAriaLabel={`Màu sắc #${idx + 1}`}
                     pickerAriaLabel={`Chọn mã màu RGB #${idx + 1}`}
                     placeholder="VD: Đen, Xanh bơ..."
@@ -266,6 +360,28 @@ export function CreateOrderModal({
                     onChangeHex={(nextHex) => updateItem(idx, { colorHex: nextHex })}
                     required
                   />
+                  {recentColors.length > 0 ? (
+                    <div className="saved-chip-row">
+                      {recentColors.map((sc) => (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          className="saved-chip"
+                          data-active={item.color.trim().toLowerCase() === sc.name.toLowerCase()}
+                          title={sc.name}
+                          onClick={() =>
+                            updateItem(idx, { color: sc.name, colorHex: sc.hex })
+                          }
+                        >
+                          <span
+                            className="color-dot"
+                            style={{ width: "10px", height: "10px", backgroundColor: sc.hex }}
+                          />
+                          <span className="truncate">{sc.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor={`p-${idx}`}>
@@ -319,13 +435,15 @@ export function CreateOrderModal({
                           qtyOrdered: Number.parseInt(e.target.value, 10) || 0,
                         };
                         const nextQty = lotQtySum(nextSizes);
-                        const nextTotal =
-                          item.unitPrice > 0 ? item.unitPrice * nextQty : item.totalAmount;
+                        const nextSub =
+                          item.unitPrice > 0 ? item.unitPrice * nextQty : item.subtotalAmount;
+                        const { totalAmount } = calcVatTotals(nextSub, item.vatRate);
                         updateItem(idx, {
                           sizes: nextSizes,
-                          totalAmount: nextTotal,
+                          subtotalAmount: nextSub,
+                          totalAmount,
                           paymentStatus: suggestPayStatus(
-                            nextTotal,
+                            totalAmount,
                             item.paidAmount,
                             item.paymentStatus,
                           ),
@@ -337,11 +455,18 @@ export function CreateOrderModal({
                         type="button"
                         className="btn-icon"
                         aria-label={`Xóa size ${sz.size}`}
-                        onClick={() =>
+                        onClick={() => {
+                          const nextSizes = item.sizes.filter((_, k) => k !== sIdx);
+                          const nextQty = lotQtySum(nextSizes);
+                          const nextSub =
+                            item.unitPrice > 0 ? item.unitPrice * nextQty : item.subtotalAmount;
+                          const { totalAmount } = calcVatTotals(nextSub, item.vatRate);
                           updateItem(idx, {
-                            sizes: item.sizes.filter((_, k) => k !== sIdx),
-                          })
-                        }
+                            sizes: nextSizes,
+                            subtotalAmount: nextSub,
+                            totalAmount,
+                          });
+                        }}
                       >
                         <X size={13} />
                       </button>
@@ -352,11 +477,18 @@ export function CreateOrderModal({
                   type="button"
                   className="btn-glass"
                   style={{ height: "32px", fontSize: "12px", padding: "0 10px" }}
-                  onClick={() =>
+                  onClick={() => {
+                    const nextSizes = [...item.sizes, { size: "XL", qtyOrdered: 10 }];
+                    const nextQty = lotQtySum(nextSizes);
+                    const nextSub =
+                      item.unitPrice > 0 ? item.unitPrice * nextQty : item.subtotalAmount;
+                    const { totalAmount } = calcVatTotals(nextSub, item.vatRate);
                     updateItem(idx, {
-                      sizes: [...item.sizes, { size: "XL", qtyOrdered: 10 }],
-                    })
-                  }
+                      sizes: nextSizes,
+                      subtotalAmount: nextSub,
+                      totalAmount,
+                    });
+                  }}
                 >
                   <Plus size={13} />
                   <span>Thêm size</span>
@@ -366,25 +498,27 @@ export function CreateOrderModal({
               <div className="money-input-grid">
                 <div className="field-group">
                   <label className="field-label" htmlFor={`up-${idx}`}>
-                    Đơn giá / cái (₫)
+                    Đơn giá (₫)
                   </label>
                   <input
                     id={`up-${idx}`}
                     type="text"
                     inputMode="numeric"
                     className="input-field tabular"
-                    aria-label={`Đơn giá mẫu #${idx + 1}`}
+                    aria-label={`Đơn giá chưa VAT mẫu #${idx + 1}`}
                     placeholder="0"
                     value={item.unitPrice > 0 ? formatNumber(item.unitPrice) : ""}
                     onChange={(e) => {
                       const unitPrice = parseVndInput(e.target.value);
                       const qty = lotQtySum(item.sizes);
-                      const nextTotal = unitPrice > 0 ? unitPrice * qty : 0;
+                      const subtotalAmount = unitPrice > 0 ? unitPrice * qty : 0;
+                      const { totalAmount } = calcVatTotals(subtotalAmount, item.vatRate);
                       updateItem(idx, {
                         unitPrice,
-                        totalAmount: nextTotal,
+                        subtotalAmount,
+                        totalAmount,
                         paymentStatus: suggestPayStatus(
-                          nextTotal,
+                          totalAmount,
                           item.paidAmount,
                           item.paymentStatus,
                         ),
@@ -394,19 +528,21 @@ export function CreateOrderModal({
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor={`tot-${idx}`}>
-                    Tổng tiền đơn (₫)
+                    Tiền hàng (₫)
                   </label>
                   <input
                     id={`tot-${idx}`}
                     type="text"
                     inputMode="numeric"
                     className="input-field tabular"
-                    aria-label={`Tổng tiền mẫu #${idx + 1}`}
+                    aria-label={`Tiền hàng chưa VAT mẫu #${idx + 1}`}
                     placeholder="0"
-                    value={item.totalAmount > 0 ? formatNumber(item.totalAmount) : ""}
+                    value={item.subtotalAmount > 0 ? formatNumber(item.subtotalAmount) : ""}
                     onChange={(e) => {
-                      const totalAmount = parseVndInput(e.target.value);
+                      const subtotalAmount = parseVndInput(e.target.value);
+                      const { totalAmount } = calcVatTotals(subtotalAmount, item.vatRate);
                       updateItem(idx, {
+                        subtotalAmount,
                         totalAmount,
                         paymentStatus: suggestPayStatus(
                           totalAmount,
@@ -419,7 +555,7 @@ export function CreateOrderModal({
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor={`paid-${idx}`}>
-                    Đã thanh toán / cọc (₫)
+                    Đã TT / cọc (₫)
                   </label>
                   <input
                     id={`paid-${idx}`}
@@ -444,30 +580,56 @@ export function CreateOrderModal({
                 </div>
               </div>
 
-              {item.totalAmount > 0 || item.paidAmount > 0 ? (
-                <div
-                  className="tabular"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "12px",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  <span>Tổng SL: {formatNumber(lotQtySum(item.sizes))} chiếc</span>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color:
-                        item.totalAmount - item.paidAmount > 0 ? "var(--red)" : "var(--green)",
-                    }}
-                  >
-                    {item.totalAmount - item.paidAmount > 0
-                      ? `Còn nợ: ${formatVnd(item.totalAmount - item.paidAmount)}`
-                      : "Đã thanh toán đủ"}
-                  </span>
-                </div>
-              ) : null}
+              {(() => {
+                const { vatAmount, totalAmount } = calcVatTotals(item.subtotalAmount, item.vatRate);
+                const debt = totalAmount - item.paidAmount;
+                return (
+                  <div className="vat-summary-bar tabular">
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={item.vatRate === DEFAULT_VAT_RATE}
+                        onChange={(e) => {
+                          const nextVat = e.target.checked ? DEFAULT_VAT_RATE : 0;
+                          const nextCalc = calcVatTotals(item.subtotalAmount, nextVat);
+                          updateItem(idx, {
+                            vatRate: nextVat,
+                            totalAmount: nextCalc.totalAmount,
+                            paymentStatus: suggestPayStatus(
+                              nextCalc.totalAmount,
+                              item.paidAmount,
+                              item.paymentStatus,
+                            ),
+                          });
+                        }}
+                      />
+                      <span>
+                        Cộng 8% VAT ({formatNumber(lotQtySum(item.sizes))}c)
+                      </span>
+                    </label>
+                    {totalAmount > 0 || item.paidAmount > 0 ? (
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                        <span>
+                          {item.vatRate > 0
+                            ? `${formatVnd(item.subtotalAmount)} + VAT ${item.vatRate}% (${formatVnd(vatAmount)}) = `
+                            : "Tổng: "}
+                          <strong style={{ color: "var(--text-primary)" }}>
+                            {formatVnd(totalAmount)}
+                          </strong>
+                        </span>
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            color: debt > 0 ? "var(--red)" : "var(--green)",
+                          }}
+                        >
+                          {debt > 0 ? `Còn nợ: ${formatVnd(debt)}` : "Đã thanh toán đủ"}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()}
 
               <input
                 type="text"

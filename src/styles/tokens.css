@@ -16,7 +16,7 @@
   /* Text: Deep Olive-Charcoal */
   --text-primary: #222517;
   --text-secondary: #4e533b;
-  --text-tertiary: #71765d;
+  --text-tertiary: #61664e;
 
   /* Olive Hairlines & Warm Specular Highlights */
   --border-hairline: rgba(92, 98, 52, 0.14);
@@ -59,6 +59,9 @@
 
   /* Timing */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --focus-ring: 0 0 0 3px rgba(92, 98, 52, 0.34);
 }
 
@@ -72,7 +75,7 @@
 
   --text-primary: #f3eadf;
   --text-secondary: #cbbfae;
-  --text-tertiary: #99937d;
+  --text-tertiary: #aba58e;
 
   --border-hairline: rgba(237, 219, 204, 0.14);
   --border-glass: rgba(237, 219, 204, 0.2);

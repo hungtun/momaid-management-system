@@ -11,10 +11,12 @@ import {
   colorSwatchHex,
   formatDateVn,
   formatNumber,
+  formatVnd,
   formatVndCompact,
   lotStatusInfo,
   paymentBadgeClass,
   paymentLabel,
+  paymentShortLabel,
 } from "../../utils/format";
 
 export type OrderStatusFilter = "all" | "shortage" | "not_started" | "done" | "anomaly";
@@ -155,7 +157,7 @@ export function OrdersView({
   const rowVirtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (displayMode === "lots" ? 64 : 44),
+    estimateSize: () => (displayMode === "lots" ? 68 : 44),
     overscan: 12,
   });
 
@@ -325,30 +327,6 @@ export function OrdersView({
 
       {/* Data Table Surface */}
       <div className="glass-panel data-surface">
-        {displayMode === "lots" ? (
-          <div className="table-header orders-grid-cols">
-            <span>Mã đặt</span>
-            <span>Ngày đặt</span>
-            <span>Mẫu & Màu</span>
-            <span>Chi tiết theo size (Nhập / Đặt)</span>
-            <span>Tổng (Thiếu)</span>
-            <span>Số tiền</span>
-            <span>Trạng thái & TT</span>
-            <span style={{ textAlign: "right" }}>Thao tác</span>
-          </div>
-        ) : (
-          <div className="table-header flat-grid-cols">
-            <span>Mã đặt</span>
-            <span>Ngày đặt</span>
-            <span>Mẫu & Màu</span>
-            <span>Size</span>
-            <span>SL Đặt</span>
-            <span>Đã nhập</span>
-            <span>Còn thiếu</span>
-            <span>Thanh toán</span>
-          </div>
-        )}
-
         {lots.length === 0 ? (
           <div className="empty-state">
             <p style={{ margin: 0, fontWeight: 600, fontSize: "15px", color: "var(--text-primary)" }}>
@@ -380,7 +358,31 @@ export function OrdersView({
             </SpecularButton>
           </div>
         ) : (
-          <div className="virtual-scroll" ref={scrollRef}>
+          <div className="table-scroll-frame">
+            {displayMode === "lots" ? (
+              <div className="table-header orders-grid-cols">
+                <span>Mã đặt</span>
+                <span>Ngày đặt</span>
+                <span>Mẫu &amp; Màu</span>
+                <span>Chi tiết theo size (Nhập / Đặt)</span>
+                <span>Tổng (Thiếu)</span>
+                <span>Số tiền</span>
+                <span>Trạng thái &amp; TT</span>
+                <span style={{ textAlign: "right" }}>Thao tác</span>
+              </div>
+            ) : (
+              <div className="table-header flat-grid-cols">
+                <span>Mã đặt</span>
+                <span>Ngày đặt</span>
+                <span>Mẫu &amp; Màu</span>
+                <span>Size</span>
+                <span>SL Đặt</span>
+                <span>Đã nhập</span>
+                <span>Còn thiếu</span>
+                <span>Thanh toán</span>
+              </div>
+            )}
+            <div className="virtual-scroll" ref={scrollRef}>
             <div
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
@@ -466,6 +468,11 @@ export function OrdersView({
                         </span>
                         <span
                           className="tabular"
+                          title={
+                            lot.totalAmount > 0
+                              ? `Tiền hàng: ${formatVnd(lot.subtotalAmount)} · VAT ${lot.vatRate}%: ${formatVnd(lot.vatAmount)} · Tổng: ${formatVnd(lot.totalAmount)}`
+                              : undefined
+                          }
                           style={{
                             display: "flex",
                             flexDirection: "column",
@@ -475,7 +482,15 @@ export function OrdersView({
                         >
                           {lot.totalAmount > 0 ? (
                             <>
-                              <strong>{formatVndCompact(lot.totalAmount)}</strong>
+                              <strong>
+                                {formatVndCompact(lot.totalAmount)}
+                                {lot.vatRate > 0 ? (
+                                  <span style={{ fontSize: "10px", color: "var(--text-tertiary)", fontWeight: 500 }}>
+                                    {" "}
+                                    (+{lot.vatRate}%)
+                                  </span>
+                                ) : null}
+                              </strong>
                               <span
                                 style={{
                                   fontSize: "11px",
@@ -492,10 +507,13 @@ export function OrdersView({
                             <span style={{ color: "var(--text-tertiary)" }}>—</span>
                           )}
                         </span>
-                        <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                        <span className="orders-status-cell">
                           <span className={st.badgeClass}>{st.label}</span>
-                          <span className={paymentBadgeClass(lot.paymentStatus)}>
-                            {paymentLabel(lot.paymentStatus)}
+                          <span
+                            className={paymentBadgeClass(lot.paymentStatus)}
+                            title={paymentLabel(lot.paymentStatus)}
+                          >
+                            {paymentShortLabel(lot.paymentStatus)}
                           </span>
                         </span>
                       </button>
@@ -579,6 +597,7 @@ export function OrdersView({
                 );
               })}
             </div>
+          </div>
           </div>
         )}
       </div>

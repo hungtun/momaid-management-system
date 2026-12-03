@@ -1,20 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api } from "../../api";
-import type { OrderLotDto, PaymentStatus, SizeInput } from "../../types";
+import type { CatalogOptionsDto, OrderLotDto, PaymentStatus, SizeInput } from "../../types";
 import { ColorInput } from "../../components/ColorInput";
 import { SpecularButton } from "../../components/LiquidPrimitives";
-import { formatNumber, formatVnd, parseVndInput } from "../../utils/format";
+import { ModelCombobox } from "../../components/ModelCombobox";
+import {
+  DEFAULT_VAT_RATE,
+  calcVatTotals,
+  formatNumber,
+  formatVnd,
+  parseVndInput,
+} from "../../utils/format";
 
 interface EditLotModalProps {
   lot: OrderLotDto | null;
-  colorSwatches?: Record<string, string>;
+  options: CatalogOptionsDto;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: EditLotModalProps) {
+export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLotModalProps) {
   const [orderCode, setOrderCode] = useState("");
   const [orderDate, setOrderDate] = useState("");
   const [modelCode, setModelCode] = useState("");
@@ -23,7 +30,8 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
   const [isDone, setIsDone] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("unpaid");
   const [unitPrice, setUnitPrice] = useState(0);
-  const [totalAmount, setTotalAmount] = useState(0);
+  const [subtotalAmount, setSubtotalAmount] = useState(0);
+  const [vatRate, setVatRate] = useState(DEFAULT_VAT_RATE);
   const [paidAmount, setPaidAmount] = useState(0);
   const [notes, setNotes] = useState("");
   const [sizes, setSizes] = useState<SizeInput[]>([]);
@@ -41,7 +49,8 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
     setIsDone(lot.isDone);
     setPaymentStatus(lot.paymentStatus);
     setUnitPrice(lot.unitPrice);
-    setTotalAmount(lot.totalAmount);
+    setSubtotalAmount(lot.subtotalAmount);
+    setVatRate(lot.vatRate);
     setPaidAmount(lot.paidAmount);
     setNotes(lot.notes);
     setSizes(
@@ -51,7 +60,25 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
     );
   }, [lot]);
 
+  const recentModels = useMemo(
+    () =>
+      [...options.savedModels]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+        .slice(0, 3),
+    [options.savedModels],
+  );
+
+  const recentColors = useMemo(
+    () =>
+      [...options.savedColors]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
+        .slice(0, 3),
+    [options.savedColors],
+  );
+
   if (!lot) return null;
+
+  const { vatAmount, totalAmount } = calcVatTotals(subtotalAmount, vatRate);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +95,8 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
         isDone,
         paymentStatus,
         unitPrice,
+        subtotalAmount,
+        vatRate,
         totalAmount,
         paidAmount,
         notes,
@@ -94,6 +123,7 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
       <form
         className="glass-modal modal-card"
         role="dialog"
+        aria-modal="true"
         aria-label={`Chỉnh sửa lô ${lot.orderCode}`}
         onSubmit={handleSubmit}
       >
@@ -143,14 +173,45 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
               <label className="field-label" htmlFor="edit-model">
                 Mẫu
               </label>
-              <input
+              <ModelCombobox
                 id="edit-model"
-                type="text"
-                className="input-field"
                 value={modelCode}
-                onChange={(e) => setModelCode(e.target.value.toUpperCase())}
+                savedModels={options.savedModels}
+                ariaLabel="Mã mẫu"
+                onChangeText={setModelCode}
+                onSelectModel={(sm) => {
+                  setModelCode(sm.code);
+                  if (sm.defaultUnitPrice > 0 && unitPrice === 0) {
+                    const qty = sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0);
+                    setUnitPrice(sm.defaultUnitPrice);
+                    setSubtotalAmount(sm.defaultUnitPrice * qty);
+                  }
+                }}
                 required
               />
+              {recentModels.length > 0 ? (
+                <div className="saved-chip-row">
+                  {recentModels.map((sm) => (
+                    <button
+                      key={sm.id}
+                      type="button"
+                      className="saved-chip"
+                      data-active={modelCode === sm.code}
+                      title={sm.displayName || sm.code}
+                      onClick={() => {
+                        setModelCode(sm.code);
+                        if (sm.defaultUnitPrice > 0 && unitPrice === 0) {
+                          const qty = sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0);
+                          setUnitPrice(sm.defaultUnitPrice);
+                          setSubtotalAmount(sm.defaultUnitPrice * qty);
+                        }
+                      }}
+                    >
+                      <span className="truncate">{sm.code}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="edit-color">
@@ -160,13 +221,41 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
                 id="edit-color"
                 value={color}
                 colorHex={colorHex}
-                savedSwatches={colorSwatches}
+                savedSwatches={options.colorSwatches}
+                savedColors={options.savedColors}
+                onSelectSavedColor={(sc) => {
+                  setColor(sc.name);
+                  setColorHex(sc.hex);
+                }}
                 textAriaLabel="Tên màu"
                 pickerAriaLabel="Chọn màu RGB"
                 onChangeText={setColor}
                 onChangeHex={setColorHex}
                 required
               />
+              {recentColors.length > 0 ? (
+                <div className="saved-chip-row">
+                  {recentColors.map((sc) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      className="saved-chip"
+                      data-active={color.trim().toLowerCase() === sc.name.toLowerCase()}
+                      title={sc.name}
+                      onClick={() => {
+                        setColor(sc.name);
+                        setColorHex(sc.hex);
+                      }}
+                    >
+                      <span
+                        className="color-dot"
+                        style={{ width: "10px", height: "10px", backgroundColor: sc.hex }}
+                      />
+                      <span className="truncate">{sc.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="edit-pay">
@@ -244,47 +333,47 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
           <div className="money-input-grid">
             <div className="field-group">
               <label className="field-label" htmlFor="edit-unit-price">
-                Đơn giá / cái (₫)
+                Đơn giá (₫)
               </label>
               <input
                 id="edit-unit-price"
                 type="text"
                 inputMode="numeric"
                 className="input-field tabular"
-                aria-label="Đơn giá trên mỗi chiếc"
+                aria-label="Đơn giá chưa VAT trên mỗi chiếc"
                 placeholder="0"
                 value={unitPrice > 0 ? formatNumber(unitPrice) : ""}
                 onChange={(e) => {
                   const up = parseVndInput(e.target.value);
                   const qty = sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0);
-                  const nextTotal = up > 0 ? up * qty : totalAmount;
                   setUnitPrice(up);
-                  if (up > 0) setTotalAmount(nextTotal);
+                  if (up > 0) setSubtotalAmount(up * qty);
                 }}
               />
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="edit-total-amount">
-                Tổng tiền đơn (₫)
+                Tiền hàng (₫)
               </label>
               <input
                 id="edit-total-amount"
                 type="text"
                 inputMode="numeric"
                 className="input-field tabular"
-                aria-label="Tổng tiền đơn"
+                aria-label="Tiền hàng chưa VAT"
                 placeholder="0"
-                value={totalAmount > 0 ? formatNumber(totalAmount) : ""}
+                value={subtotalAmount > 0 ? formatNumber(subtotalAmount) : ""}
                 onChange={(e) => {
-                  const nextTotal = parseVndInput(e.target.value);
-                  setTotalAmount(nextTotal);
+                  const nextSub = parseVndInput(e.target.value);
+                  setSubtotalAmount(nextSub);
+                  const nextTotal = calcVatTotals(nextSub, vatRate).totalAmount;
                   if (nextTotal > 0 && paidAmount >= nextTotal) setPaymentStatus("paid");
                 }}
               />
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="edit-paid-amount">
-                Đã thanh toán / cọc (₫)
+                Đã TT / cọc (₫)
               </label>
               <input
                 id="edit-paid-amount"
@@ -304,31 +393,43 @@ export function EditLotModal({ lot, colorSwatches, onClose, onSaved, onToast }: 
             </div>
           </div>
 
-          {totalAmount > 0 || paidAmount > 0 ? (
-            <div
-              className="tabular"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: "12.5px",
-                color: "var(--text-secondary)",
-              }}
-            >
-              <span>
-                Tổng SL: {formatNumber(sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0))} chiếc
-              </span>
-              <span
-                style={{
-                  fontWeight: 600,
-                  color: totalAmount - paidAmount > 0 ? "var(--red)" : "var(--green)",
+          <div className="vat-summary-bar tabular">
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={vatRate === DEFAULT_VAT_RATE}
+                onChange={(e) => {
+                  const nextVat = e.target.checked ? DEFAULT_VAT_RATE : 0;
+                  setVatRate(nextVat);
                 }}
-              >
-                {totalAmount - paidAmount > 0
-                  ? `Còn nợ: ${formatVnd(totalAmount - paidAmount)}`
-                  : "Đã thanh toán đủ"}
+              />
+              <span>
+                Cộng 8% VAT ({formatNumber(sizes.reduce((sum, s) => sum + (s.qtyOrdered || 0), 0))}c)
               </span>
-            </div>
-          ) : null}
+            </label>
+            {totalAmount > 0 || paidAmount > 0 ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <span>
+                  {vatRate > 0
+                    ? `${formatVnd(subtotalAmount)} + VAT ${vatRate}% (${formatVnd(vatAmount)}) = `
+                    : "Tổng: "}
+                  <strong style={{ color: "var(--text-primary)" }}>
+                    {formatVnd(totalAmount)}
+                  </strong>
+                </span>
+                <span
+                  style={{
+                    fontWeight: 600,
+                    color: totalAmount - paidAmount > 0 ? "var(--red)" : "var(--green)",
+                  }}
+                >
+                  {totalAmount - paidAmount > 0
+                    ? `Còn nợ: ${formatVnd(totalAmount - paidAmount)}`
+                    : "Đã thanh toán đủ"}
+                </span>
+              </div>
+            ) : null}
+          </div>
 
           <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
             <input

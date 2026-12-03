@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Monitor,
   Moon,
+  Palette,
   RefreshCw,
   Sun,
   X,
@@ -15,21 +16,18 @@ import logoUrl from "./assets/logo.png";
 import { SpecularButton } from "./components/LiquidPrimitives";
 import { UpdateModal } from "./components/UpdateModal";
 import { FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
-import { CatalogView } from "./modules/factory-orders/CatalogView";
 import { CreateOrderModal } from "./modules/factory-orders/CreateOrderModal";
 import { EditLotModal } from "./modules/factory-orders/EditLotModal";
 import { EditReceiptModal } from "./modules/factory-orders/EditReceiptModal";
 import { ExportModal } from "./modules/factory-orders/ExportModal";
 import { ImportCsvModal } from "./modules/factory-orders/ImportCsvModal";
+import { LibraryModal } from "./modules/factory-orders/LibraryModal";
 import { LotInspectorDrawer } from "./modules/factory-orders/LotInspectorDrawer";
 import { OrdersView } from "./modules/factory-orders/OrdersView";
 import { ReceiveStockModal } from "./modules/factory-orders/ReceiveStockModal";
 import { ReceivingView } from "./modules/factory-orders/ReceivingView";
-import { ReconciliationView } from "./modules/factory-orders/ReconciliationView";
 import type {
-  AnomalyDto,
   CatalogOptionsDto,
-  CatalogSummaryDto,
   DashboardStatsDto,
   OrderLotDto,
   ReceivingEntryDto,
@@ -70,13 +68,13 @@ export function App() {
 
   const [lots, setLots] = useState<OrderLotDto[]>([]);
   const [receiving, setReceiving] = useState<ReceivingEntryDto[]>([]);
-  const [anomalies, setAnomalies] = useState<AnomalyDto[]>([]);
-  const [catalog, setCatalog] = useState<CatalogSummaryDto[]>([]);
   const [stats, setStats] = useState<DashboardStatsDto>(EMPTY_STATS);
   const [options, setOptions] = useState<CatalogOptionsDto>({
     modelCodes: [],
     colors: [],
     colorSwatches: {},
+    savedColors: [],
+    savedModels: [],
     orderCodes: [],
   });
 
@@ -95,8 +93,9 @@ export function App() {
   const [editingReceipt, setEditingReceipt] = useState<ReceivingEntryDto | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.6");
+  const [appVersion, setAppVersion] = useState("0.1.7");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -123,19 +122,15 @@ export function App() {
   const refreshAll = useCallback(async () => {
     setLoadError(null);
     try {
-      const [nextLots, nextStats, nextRec, nextAnom, nextCat, nextOpts] = await Promise.all([
+      const [nextLots, nextStats, nextRec, nextOpts] = await Promise.all([
         api.listOrderLots(),
         api.getDashboardStats(),
         api.listReceivingEntries(null, false),
-        api.listAnomalies(true),
-        api.getCatalogSummary(),
         api.getCatalogOptions(),
       ]);
       setLots(nextLots);
       setStats(nextStats);
       setReceiving(nextRec);
-      setAnomalies(nextAnom);
-      setCatalog(nextCat);
       setOptions(nextOpts);
     } catch (err) {
       setLoadError(`Không thể tải dữ liệu từ SQLite: ${String(err)}`);
@@ -189,15 +184,30 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [runUpdateCheck]);
 
-  // Global Cmd+K / Escape shortcuts
+  // Global Cmd+K / Cmd+N / Escape shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setActiveView("orders");
         window.setTimeout(() => searchInputRef.current?.focus(), 20);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
+        const hasOverlay =
+          libraryOpen ||
+          createOrderOpen ||
+          receiveModalOpen ||
+          editingLot !== null ||
+          editingReceipt !== null ||
+          importOpen ||
+          exportOpen ||
+          updateModalOpen;
+        if (!hasOverlay) {
+          e.preventDefault();
+          setCreateOrderOpen(true);
+        }
       } else if (e.key === "Escape") {
-        if (createOrderOpen) setCreateOrderOpen(false);
+        if (libraryOpen) setLibraryOpen(false);
+        else if (createOrderOpen) setCreateOrderOpen(false);
         else if (receiveModalOpen) setReceiveModalOpen(false);
         else if (editingLot) setEditingLot(null);
         else if (editingReceipt) setEditingReceipt(null);
@@ -210,6 +220,7 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    libraryOpen,
     createOrderOpen,
     receiveModalOpen,
     editingLot,
@@ -225,9 +236,8 @@ export function App() {
     [lots, inspectedLotId],
   );
 
-  const activeViewMeta = FACTORY_ORDER_VIEWS.find((v) => v.id === activeView)!;
-  const reconciliationBadge =
-    stats.unlinkedReceipts + stats.sizeImbalanceLots + stats.openAnomalies;
+  const activeViewMeta =
+    FACTORY_ORDER_VIEWS.find((v) => v.id === activeView) ?? FACTORY_ORDER_VIEWS[0];
 
   const cycleTheme = () => {
     setTheme((prev) =>
@@ -263,9 +273,7 @@ export function App() {
               const badge =
                 view.id === "receiving" && stats.unlinkedReceipts > 0
                   ? stats.unlinkedReceipts
-                  : view.id === "reconciliation" && reconciliationBadge > 0
-                    ? reconciliationBadge
-                    : null;
+                  : null;
 
               return (
                 <button
@@ -288,13 +296,13 @@ export function App() {
 
         <div className="sidebar-footer">
           <div className="sidebar-actions">
+            <SpecularButton onClick={() => setLibraryOpen(true)}>
+              <Palette size={14} />
+              <span>Mẫu &amp; Màu</span>
+            </SpecularButton>
             <SpecularButton onClick={() => setImportOpen(true)}>
               <FileUp size={14} />
               <span>Nhập CSV</span>
-            </SpecularButton>
-            <SpecularButton onClick={() => setExportOpen(true)}>
-              <Download size={14} />
-              <span>Xuất file</span>
             </SpecularButton>
           </div>
           {updateInfo?.hasUpdate ? (
@@ -364,8 +372,26 @@ export function App() {
               <SpecularButton onClick={refreshAll}>Thử lại</SpecularButton>
             </div>
           ) : loading ? (
-            <div className="glass-panel data-surface">
-              <div className="empty-state">Đang nạp dữ liệu xưởng từ SQLite...</div>
+            <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: "12px", minHeight: 0 }} aria-label="Đang tải dữ liệu">
+              <div className="glass-panel kpi-strip">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="kpi-cell" style={{ gap: "8px" }}>
+                    <div className="skeleton-line" style={{ width: "58%" }} />
+                    <div className="skeleton-line" style={{ width: "44%", height: "20px" }} />
+                  </div>
+                ))}
+              </div>
+              <div className="glass-panel data-surface" style={{ padding: "16px", gap: "12px" }}>
+                {[1, 2, 3, 4, 5].map((r) => (
+                  <div key={r} style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                    <div className="skeleton-line" style={{ width: "68px", height: "16px" }} />
+                    <div className="skeleton-line" style={{ width: "86px", height: "14px" }} />
+                    <div className="skeleton-line" style={{ width: "140px", height: "14px" }} />
+                    <div className="skeleton-line" style={{ flex: 1, height: "18px" }} />
+                    <div className="skeleton-line" style={{ width: "96px", height: "16px" }} />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : activeView === "orders" ? (
             <OrdersView
@@ -385,7 +411,7 @@ export function App() {
               onOpenCreateOrder={() => setCreateOrderOpen(true)}
               onOpenImportCsv={() => setImportOpen(true)}
             />
-          ) : activeView === "receiving" ? (
+          ) : (
             <ReceivingView
               entries={receiving}
               onOpenNewReceive={() => {
@@ -395,24 +421,6 @@ export function App() {
               onEditEntry={(entry) => setEditingReceipt(entry)}
               onRefresh={refreshAll}
               onToast={pushToast}
-            />
-          ) : activeView === "reconciliation" ? (
-            <ReconciliationView
-              lots={lots}
-              receiving={receiving}
-              anomalies={anomalies}
-              onInspectLot={(lot) => setInspectedLotId(lot.id)}
-              onEditReceipt={(entry) => setEditingReceipt(entry)}
-              onRefresh={refreshAll}
-              onToast={pushToast}
-            />
-          ) : (
-            <CatalogView
-              catalog={catalog}
-              onJumpToModel={(model) => {
-                setModelFilter(model);
-                setActiveView("orders");
-              }}
             />
           )}
         </div>
@@ -453,7 +461,7 @@ export function App() {
 
       <EditLotModal
         lot={editingLot}
-        colorSwatches={options.colorSwatches}
+        options={options}
         onClose={() => setEditingLot(null)}
         onSaved={refreshAll}
         onToast={pushToast}
@@ -482,6 +490,14 @@ export function App() {
         }
       />
 
+      <LibraryModal
+        open={libraryOpen}
+        options={options}
+        onClose={() => setLibraryOpen(false)}
+        onRefresh={refreshAll}
+        onToast={pushToast}
+      />
+
       <UpdateModal
         open={updateModalOpen}
         info={updateInfo}
@@ -489,9 +505,8 @@ export function App() {
       />
 
       {/* Toast Notifications */}
-      {toasts.length > 0 ? (
-        <div className="toast-container" aria-live="polite">
-          {toasts.map((t) => (
+      <div className="toast-container" role="status" aria-live="polite">
+        {toasts.map((t) => (
             <div key={t.id} className="glass-modal toast-item">
               <span style={{ flex: 1, fontSize: "13px" }}>{t.text}</span>
               {t.actionPath ? (
@@ -513,8 +528,7 @@ export function App() {
               </button>
             </div>
           ))}
-        </div>
-      ) : null}
+      </div>
     </div>
   );
 }

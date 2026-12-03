@@ -139,16 +139,6 @@ export function ReceivingView({
       </div>
 
       <div className="glass-panel data-surface">
-        <div className="table-header receiving-grid-cols">
-          <span>Ngày nhập</span>
-          <span>Mã đặt</span>
-          <span>Mẫu & Màu</span>
-          <span>Size</span>
-          <span>Số lượng</span>
-          <span>Ghi chú</span>
-          <span style={{ textAlign: "right" }}>Thao tác</span>
-        </div>
-
         {filtered.length === 0 ? (
           <div className="empty-state">
             <p style={{ margin: 0, fontWeight: 600, color: "var(--text-primary)" }}>
@@ -165,7 +155,17 @@ export function ReceivingView({
             </SpecularButton>
           </div>
         ) : (
-          <div className="virtual-scroll" ref={scrollRef}>
+          <div className="table-scroll-frame">
+            <div className="table-header receiving-grid-cols">
+              <span>Ngày nhập</span>
+              <span>Mã đặt</span>
+              <span>Mẫu &amp; Màu</span>
+              <span>Size</span>
+              <span>Số lượng</span>
+              <span>Ghi chú</span>
+              <span style={{ textAlign: "right" }}>Thao tác</span>
+            </div>
+            <div className="virtual-scroll" ref={scrollRef}>
             <div
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
@@ -250,6 +250,7 @@ export function ReceivingView({
                 );
               })}
             </div>
+          </div>
           </div>
         )}
       </div>

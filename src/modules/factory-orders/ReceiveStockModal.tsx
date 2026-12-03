@@ -262,6 +262,7 @@ export function ReceiveStockModal({
       <form
         className="glass-modal modal-card modal-card-lg"
         role="dialog"
+        aria-modal="true"
         aria-label="Ghi nhận nhập hàng từ xưởng"
         onSubmit={handleSubmit}
       >

@@ -111,6 +111,7 @@ export function ImportCsvModal({
       <div
         className="glass-modal modal-card modal-card-sm"
         role="dialog"
+        aria-modal="true"
         aria-label="Nhập dữ liệu từ tệp CSV"
       >
         <div className="modal-header">

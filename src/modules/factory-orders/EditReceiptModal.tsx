@@ -97,6 +97,7 @@ export function EditReceiptModal({
       <form
         className="glass-modal modal-card modal-card-sm"
         role="dialog"
+        aria-modal="true"
         aria-label="Sửa phiếu nhập hàng"
         onSubmit={handleSubmit}
       >

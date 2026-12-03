@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+fn default_vat_rate() -> i64 {
+    8
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderSizeDto {
@@ -26,6 +30,9 @@ pub struct OrderLotDto {
     pub is_done: bool,
     pub payment_status: String,
     pub unit_price: i64,
+    pub subtotal_amount: i64,
+    pub vat_rate: i64,
+    pub vat_amount: i64,
     pub total_amount: i64,
     pub paid_amount: i64,
     pub remaining_amount: i64,
@@ -107,10 +114,53 @@ pub struct CatalogSummaryDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SavedColorDto {
+    pub id: i64,
+    pub name: String,
+    pub hex: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertSavedColorInput {
+    pub id: Option<i64>,
+    pub name: String,
+    pub hex: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedModelDto {
+    pub id: i64,
+    pub code: String,
+    pub display_name: String,
+    pub default_unit_price: i64,
+    pub notes: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertSavedModelInput {
+    pub id: Option<i64>,
+    pub code: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub default_unit_price: i64,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CatalogOptionsDto {
     pub model_codes: Vec<String>,
     pub colors: Vec<String>,
     pub color_swatches: HashMap<String, String>,
+    pub saved_colors: Vec<SavedColorDto>,
+    pub saved_models: Vec<SavedModelDto>,
     pub order_codes: Vec<String>,
 }
 
@@ -154,6 +204,10 @@ pub struct CreateLotItemInput {
     #[serde(default)]
     pub unit_price: i64,
     #[serde(default)]
+    pub subtotal_amount: i64,
+    #[serde(default = "default_vat_rate")]
+    pub vat_rate: i64,
+    #[serde(default)]
     pub total_amount: i64,
     #[serde(default)]
     pub paid_amount: i64,
@@ -184,6 +238,10 @@ pub struct UpdateLotInput {
     #[serde(default)]
     pub unit_price: i64,
     #[serde(default)]
+    pub subtotal_amount: i64,
+    #[serde(default = "default_vat_rate")]
+    pub vat_rate: i64,
+    #[serde(default)]
     pub total_amount: i64,
     #[serde(default)]
     pub paid_amount: i64,
@@ -199,6 +257,8 @@ pub struct PatchLotStatusInput {
     pub payment_status: Option<String>,
     pub color_hex: Option<String>,
     pub unit_price: Option<i64>,
+    pub subtotal_amount: Option<i64>,
+    pub vat_rate: Option<i64>,
     pub total_amount: Option<i64>,
     pub paid_amount: Option<i64>,
     pub notes: Option<String>,

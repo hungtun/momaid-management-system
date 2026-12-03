@@ -10,6 +10,8 @@ import { api } from "../../api";
 import type { OrderLotDto, PaymentStatus, ReceivingEntryDto } from "../../types";
 import { LiquidSegmented, SpecularButton } from "../../components/LiquidPrimitives";
 import {
+  DEFAULT_VAT_RATE,
+  calcVatTotals,
   colorSwatchHex,
   formatDateVn,
   formatNumber,
@@ -44,7 +46,8 @@ export function LotInspectorDrawer({
   const [notesDraft, setNotesDraft] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [unitPriceDraft, setUnitPriceDraft] = useState(0);
-  const [totalAmountDraft, setTotalAmountDraft] = useState(0);
+  const [subtotalAmountDraft, setSubtotalAmountDraft] = useState(0);
+  const [vatRateDraft, setVatRateDraft] = useState(DEFAULT_VAT_RATE);
   const [paidAmountDraft, setPaidAmountDraft] = useState(0);
   const [savingMoney, setSavingMoney] = useState(false);
   const [colorHexDraft, setColorHexDraft] = useState("");
@@ -55,7 +58,8 @@ export function LotInspectorDrawer({
     if (!lot) return;
     setNotesDraft(lot.notes);
     setUnitPriceDraft(lot.unitPrice);
-    setTotalAmountDraft(lot.totalAmount);
+    setSubtotalAmountDraft(lot.subtotalAmount);
+    setVatRateDraft(lot.vatRate);
     setPaidAmountDraft(lot.paidAmount);
     setColorHexDraft(lot.colorHex);
     setConfirmDelete(false);
@@ -129,16 +133,19 @@ export function LotInspectorDrawer({
     }
   };
 
+  const vatCalc = calcVatTotals(subtotalAmountDraft, vatRateDraft);
+
   const moneyDirty =
     unitPriceDraft !== lot.unitPrice ||
-    totalAmountDraft !== lot.totalAmount ||
+    subtotalAmountDraft !== lot.subtotalAmount ||
+    vatRateDraft !== lot.vatRate ||
     paidAmountDraft !== lot.paidAmount;
 
   const handleSaveMoney = async () => {
     setSavingMoney(true);
     try {
       const nextStatus: PaymentStatus =
-        totalAmountDraft > 0 && paidAmountDraft >= totalAmountDraft
+        vatCalc.totalAmount > 0 && paidAmountDraft >= vatCalc.totalAmount
           ? "paid"
           : paidAmountDraft > 0 && lot.paymentStatus === "unpaid"
             ? "deposited"
@@ -146,7 +153,9 @@ export function LotInspectorDrawer({
       await api.patchLotStatus({
         id: lot.id,
         unitPrice: unitPriceDraft,
-        totalAmount: totalAmountDraft,
+        subtotalAmount: subtotalAmountDraft,
+        vatRate: vatRateDraft,
+        totalAmount: vatCalc.totalAmount,
         paidAmount: paidAmountDraft,
         paymentStatus: nextStatus,
       });
@@ -160,19 +169,21 @@ export function LotInspectorDrawer({
   };
 
   const handleMarkFullyPaid = async () => {
-    if (totalAmountDraft <= 0) return;
+    if (vatCalc.totalAmount <= 0) return;
     setSavingMoney(true);
     try {
-      setPaidAmountDraft(totalAmountDraft);
+      setPaidAmountDraft(vatCalc.totalAmount);
       await api.patchLotStatus({
         id: lot.id,
         unitPrice: unitPriceDraft,
-        totalAmount: totalAmountDraft,
-        paidAmount: totalAmountDraft,
+        subtotalAmount: subtotalAmountDraft,
+        vatRate: vatRateDraft,
+        totalAmount: vatCalc.totalAmount,
+        paidAmount: vatCalc.totalAmount,
         paymentStatus: "paid",
       });
       await onRefresh();
-      onToast(`Đã tất toán đủ ${formatVnd(totalAmountDraft)} cho lô ${lot.orderCode}`);
+      onToast(`Đã tất toán đủ ${formatVnd(vatCalc.totalAmount)} cho lô ${lot.orderCode}`);
     } catch (err) {
       onToast(`Lỗi tất toán: ${String(err)}`);
     } finally {
@@ -238,6 +249,7 @@ export function LotInspectorDrawer({
       <aside
         className="glass-drawer inspector-drawer"
         role="dialog"
+        aria-modal="true"
         aria-label={`Chi tiết lô ${lot.orderCode}`}
       >
         <div className="drawer-header">
@@ -382,7 +394,7 @@ export function LotInspectorDrawer({
                     {savingMoney ? "Đang lưu..." : "Lưu số tiền"}
                   </SpecularButton>
                 ) : null}
-                {totalAmountDraft > 0 && paidAmountDraft < totalAmountDraft ? (
+                {vatCalc.totalAmount > 0 && paidAmountDraft < vatCalc.totalAmount ? (
                   <SpecularButton
                     variant="primary"
                     style={{ height: "24px", fontSize: "12px", padding: "0 10px" }}
@@ -405,29 +417,29 @@ export function LotInspectorDrawer({
                   type="text"
                   inputMode="numeric"
                   className="input-field tabular"
-                  aria-label="Đơn giá mỗi chiếc"
+                  aria-label="Đơn giá chưa VAT mỗi chiếc"
                   placeholder="0"
                   value={unitPriceDraft > 0 ? formatNumber(unitPriceDraft) : ""}
                   onChange={(e) => {
                     const up = parseVndInput(e.target.value);
                     setUnitPriceDraft(up);
-                    if (up > 0) setTotalAmountDraft(up * lot.totalOrdered);
+                    if (up > 0) setSubtotalAmountDraft(up * lot.totalOrdered);
                   }}
                 />
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="drawer-total-amount">
-                  Tổng tiền (₫)
+                  Tiền hàng (₫)
                 </label>
                 <input
                   id="drawer-total-amount"
                   type="text"
                   inputMode="numeric"
                   className="input-field tabular"
-                  aria-label="Tổng tiền lô"
+                  aria-label="Tiền hàng chưa VAT của lô"
                   placeholder="0"
-                  value={totalAmountDraft > 0 ? formatNumber(totalAmountDraft) : ""}
-                  onChange={(e) => setTotalAmountDraft(parseVndInput(e.target.value))}
+                  value={subtotalAmountDraft > 0 ? formatNumber(subtotalAmountDraft) : ""}
+                  onChange={(e) => setSubtotalAmountDraft(parseVndInput(e.target.value))}
                 />
               </div>
               <div className="field-group">
@@ -447,28 +459,30 @@ export function LotInspectorDrawer({
               </div>
             </div>
 
-            <div
-              className="tabular"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: "12.5px",
-                color: "var(--text-secondary)",
-                paddingTop: "4px",
-              }}
-            >
-              <span>Đơn giá × {formatNumber(lot.totalOrdered)} chiếc</span>
+            <div className="vat-summary-bar tabular">
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={vatRateDraft === DEFAULT_VAT_RATE}
+                  onChange={(e) => setVatRateDraft(e.target.checked ? DEFAULT_VAT_RATE : 0)}
+                />
+                <span>
+                  VAT 8%{vatRateDraft > 0 ? `: +${formatVnd(vatCalc.vatAmount)}` : " (đang tắt)"}
+                </span>
+              </label>
+              <span>
+                Tổng: <strong style={{ color: "var(--text-primary)" }}>{formatVnd(vatCalc.totalAmount)}</strong>
+              </span>
               <span
                 style={{
                   fontWeight: 700,
-                  color:
-                    totalAmountDraft - paidAmountDraft > 0 ? "var(--red)" : "var(--green)",
+                  color: vatCalc.totalAmount - paidAmountDraft > 0 ? "var(--red)" : "var(--green)",
                 }}
               >
-                {totalAmountDraft === 0
+                {vatCalc.totalAmount === 0
                   ? "Chưa nhập số tiền"
-                  : totalAmountDraft - paidAmountDraft > 0
-                    ? `Còn nợ: ${formatVnd(totalAmountDraft - paidAmountDraft)}`
+                  : vatCalc.totalAmount - paidAmountDraft > 0
+                    ? `Còn nợ: ${formatVnd(vatCalc.totalAmount - paidAmountDraft)}`
                     : "Đã thanh toán đủ"}
               </span>
             </div>

@@ -28,6 +28,9 @@ export interface OrderLotDto {
   isDone: boolean;
   paymentStatus: PaymentStatus;
   unitPrice: number;
+  subtotalAmount: number;
+  vatRate: number;
+  vatAmount: number;
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
@@ -105,10 +108,42 @@ export interface CatalogSummaryDto {
   lastOrderDate: string;
 }
 
+export interface SavedColorDto {
+  id: number;
+  name: string;
+  hex: string;
+  updatedAt: string;
+}
+
+export interface UpsertSavedColorInput {
+  id?: number | null;
+  name: string;
+  hex: string;
+}
+
+export interface SavedModelDto {
+  id: number;
+  code: string;
+  displayName: string;
+  defaultUnitPrice: number;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface UpsertSavedModelInput {
+  id?: number | null;
+  code: string;
+  displayName: string;
+  defaultUnitPrice: number;
+  notes: string;
+}
+
 export interface CatalogOptionsDto {
   modelCodes: string[];
   colors: string[];
   colorSwatches: Record<string, string>;
+  savedColors: SavedColorDto[];
+  savedModels: SavedModelDto[];
   orderCodes: string[];
 }
 
@@ -141,6 +176,8 @@ export interface CreateLotItemInput {
   colorHex: string;
   paymentStatus: PaymentStatus;
   unitPrice: number;
+  subtotalAmount: number;
+  vatRate: number;
   totalAmount: number;
   paidAmount: number;
   notes: string;
@@ -163,6 +200,8 @@ export interface UpdateLotInput {
   isDone: boolean;
   paymentStatus: PaymentStatus;
   unitPrice: number;
+  subtotalAmount: number;
+  vatRate: number;
   totalAmount: number;
   paidAmount: number;
   notes: string;
@@ -175,6 +214,8 @@ export interface PatchLotStatusInput {
   paymentStatus?: PaymentStatus;
   colorHex?: string;
   unitPrice?: number;
+  subtotalAmount?: number;
+  vatRate?: number;
   totalAmount?: number;
   paidAmount?: number;
   notes?: string;

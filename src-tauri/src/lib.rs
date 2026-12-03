@@ -5,10 +5,12 @@ pub mod updater;
 use db::open_connection;
 use factory_orders::commands::{
     clear_all_data, create_batch_order, create_receiving_batch, delete_order_lot,
-    delete_receiving_entry, export_data, fix_duplicate_size, get_catalog_options,
-    get_catalog_summary, get_dashboard_stats, get_next_order_code, import_csv_files,
-    list_anomalies, list_order_lots, list_receiving_entries, patch_lot_status, preview_csv_files,
-    resolve_anomaly, reveal_in_finder, update_order_lot, update_receiving_entry, DbState,
+    delete_receiving_entry, delete_saved_color, delete_saved_model, export_data,
+    fix_duplicate_size, get_catalog_options, get_catalog_summary, get_dashboard_stats,
+    get_next_order_code, import_csv_files, list_anomalies, list_order_lots,
+    list_receiving_entries, list_saved_colors, list_saved_models, patch_lot_status,
+    preview_csv_files, resolve_anomaly, reveal_in_finder, update_order_lot,
+    update_receiving_entry, upsert_saved_color, upsert_saved_model, DbState,
 };
 use std::sync::Mutex;
 use tauri::Manager;
@@ -63,6 +65,12 @@ pub fn run() {
             clear_all_data,
             export_data,
             reveal_in_finder,
+            list_saved_colors,
+            upsert_saved_color,
+            delete_saved_color,
+            list_saved_models,
+            upsert_saved_model,
+            delete_saved_model,
             get_app_version,
             check_for_updates,
             install_update,

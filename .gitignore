@@ -8,3 +8,4 @@ website/.vercel/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+.agents/

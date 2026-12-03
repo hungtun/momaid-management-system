@@ -85,6 +85,7 @@ export function UpdateModal({ open, info, onClose }: UpdateModalProps) {
       <div
         className="glass-modal modal-card modal-card-sm"
         role="dialog"
+        aria-modal="true"
         aria-label={`Cập nhật phiên bản v${info.latestVersion}`}
       >
         <div className="modal-header">

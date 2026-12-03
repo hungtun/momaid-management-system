@@ -50,6 +50,8 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
             is_done INTEGER NOT NULL DEFAULT 0,
             payment_status TEXT NOT NULL DEFAULT 'unpaid',
             unit_price INTEGER NOT NULL DEFAULT 0,
+            subtotal_amount INTEGER NOT NULL DEFAULT 0,
+            vat_rate INTEGER NOT NULL DEFAULT 8,
             total_amount INTEGER NOT NULL DEFAULT 0,
             paid_amount INTEGER NOT NULL DEFAULT 0,
             notes TEXT NOT NULL DEFAULT '',
@@ -103,9 +105,30 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE INDEX IF NOT EXISTS idx_anomalies_resolved ON import_anomalies(resolved);
+
+        CREATE TABLE IF NOT EXISTS saved_colors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            norm_name TEXT NOT NULL UNIQUE,
+            hex TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS saved_models (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL,
+            norm_code TEXT NOT NULL UNIQUE,
+            display_name TEXT NOT NULL DEFAULT '',
+            default_unit_price INTEGER NOT NULL DEFAULT 0,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         ",
     )?;
     ensure_order_lot_columns(conn)?;
+    backfill_saved_catalog(conn)?;
     Ok(())
 }
 
@@ -118,6 +141,8 @@ fn ensure_order_lot_columns(conn: &Connection) -> AppResult<()> {
     for (col, spec) in [
         ("color_hex", "TEXT NOT NULL DEFAULT ''"),
         ("unit_price", "INTEGER NOT NULL DEFAULT 0"),
+        ("subtotal_amount", "INTEGER NOT NULL DEFAULT 0"),
+        ("vat_rate", "INTEGER NOT NULL DEFAULT 8"),
         ("total_amount", "INTEGER NOT NULL DEFAULT 0"),
         ("paid_amount", "INTEGER NOT NULL DEFAULT 0"),
     ] {
@@ -126,6 +151,27 @@ fn ensure_order_lot_columns(conn: &Connection) -> AppResult<()> {
             conn.execute_batch(&sql)?;
         }
     }
+    Ok(())
+}
+
+fn backfill_saved_catalog(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        "
+        INSERT OR IGNORE INTO saved_colors (name, norm_name, hex, created_at, updated_at)
+        SELECT TRIM(color), LOWER(TRIM(color)),
+               CASE WHEN TRIM(color_hex) != '' THEN LOWER(TRIM(color_hex)) ELSE '#9ca3af' END,
+               created_at, updated_at
+        FROM order_lots
+        WHERE TRIM(color) != ''
+        ORDER BY id DESC;
+
+        INSERT OR IGNORE INTO saved_models (code, norm_code, display_name, default_unit_price, notes, created_at, updated_at)
+        SELECT UPPER(TRIM(model_code)), UPPER(TRIM(model_code)), '', MAX(unit_price), '', MIN(created_at), MAX(updated_at)
+        FROM order_lots
+        WHERE TRIM(model_code) != ''
+        GROUP BY UPPER(TRIM(model_code));
+        ",
+    )?;
     Ok(())
 }
 
