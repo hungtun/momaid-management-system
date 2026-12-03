@@ -1,5 +1,6 @@
 pub mod db;
 pub mod factory_orders;
+pub mod updater;
 
 use db::open_connection;
 use factory_orders::commands::{
@@ -11,6 +12,7 @@ use factory_orders::commands::{
 };
 use std::sync::Mutex;
 use tauri::Manager;
+use updater::{check_for_updates, get_app_version, install_update, open_external_url};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -61,6 +63,10 @@ pub fn run() {
             clear_all_data,
             export_data,
             reveal_in_finder,
+            get_app_version,
+            check_for_updates,
+            install_update,
+            open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

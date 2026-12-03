@@ -1,15 +1,18 @@
 {
-  "version": "0.1.0",
-  "tag_name": "v0.1.0",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.0",
+  "version": "0.1.1",
+  "tag_name": "v0.1.1",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.1",
+  "notes": "- Thêm chức năng kiểm tra và cập nhật phiên bản mới trực tiếp ngay trong ứng dụng.\n- Tự động tải bản mới, gỡ cảnh báo Gatekeeper, giữ nguyên dữ liệu SQLite và tự khởi động lại.",
   "assets": [
     {
-      "name": "Momaid_0.1.0_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.0/Momaid_0.1.0_aarch64.dmg"
+      "name": "Momaid_0.1.1_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.1/Momaid_0.1.1_aarch64.dmg",
+      "size": 4750423
     },
     {
-      "name": "Momaid_0.1.0_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.0/Momaid_0.1.0_aarch64.zip"
+      "name": "Momaid_0.1.1_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.1/Momaid_0.1.1_aarch64.zip",
+      "size": 4722173
     }
   ]
 }

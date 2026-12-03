@@ -12,6 +12,8 @@ import type {
   OrderLotDto,
   PatchLotStatusInput,
   ReceivingEntryDto,
+  InstallOutcome,
+  UpdateCheckResultDto,
   UpdateLotInput,
   UpdateReceivingInput,
 } from "./types";
@@ -68,4 +70,10 @@ export const api = {
   clearAllData: () => invoke<void>("clear_all_data"),
   exportData: (req: ExportRequest) => invoke<string>("export_data", { req }),
   revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
+  getAppVersion: () => invoke<string>("get_app_version"),
+  checkForUpdates: () => invoke<UpdateCheckResultDto>("check_for_updates"),
+  installUpdate: (url: string, totalBytes: number | null) =>
+    invoke<InstallOutcome>("install_update", { url, totalBytes }),
+  openExternalUrl: (url: string) =>
+    invoke<void>("open_external_url", { url }),
 };

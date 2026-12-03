@@ -187,3 +187,32 @@ export interface ExportRequest {
   lotIds?: number[];
   receivingIds?: number[];
 }
+
+export interface UpdateInfoDto {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  downloadUrl: string;
+  releasePageUrl: string;
+  assetName: string | null;
+  assetSizeBytes: number | null;
+  releaseNotes: string;
+}
+
+export interface UpdateCheckResultDto {
+  status: "update_available" | "up_to_date" | "error";
+  info: UpdateInfoDto | null;
+  currentVersion: string;
+  errorMessage: string | null;
+}
+
+export interface UpdateProgressEvent {
+  downloaded: number;
+  total: number | null;
+  stage: "downloading" | "installing" | string;
+}
+
+export type InstallOutcome =
+  | "restarting"
+  | "installer_launched"
+  | "opened_manually";

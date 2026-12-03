@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileUp, FolderOpen, Monitor, Moon, Sun, X } from "lucide-react";
+import {
+  ArrowDownCircle,
+  Download,
+  FileUp,
+  FolderOpen,
+  Monitor,
+  Moon,
+  RefreshCw,
+  Sun,
+  X,
+} from "lucide-react";
 import { api } from "./api";
 import { SpecularButton } from "./components/LiquidPrimitives";
+import { UpdateModal } from "./components/UpdateModal";
 import { FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
 import { CatalogView } from "./modules/factory-orders/CatalogView";
 import { CreateOrderModal } from "./modules/factory-orders/CreateOrderModal";
@@ -21,6 +32,7 @@ import type {
   DashboardStatsDto,
   OrderLotDto,
   ReceivingEntryDto,
+  UpdateInfoDto,
 } from "./types";
 
 type ThemePref = "system" | "light" | "dark";
@@ -79,6 +91,11 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
+  const [appVersion, setAppVersion] = useState("0.1.1");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
 
   const pushToast = useCallback((text: string, actionPath?: string) => {
@@ -126,6 +143,47 @@ export function App() {
     refreshAll();
   }, [refreshAll]);
 
+  const runUpdateCheck = useCallback(
+    async (manual: boolean) => {
+      setCheckingUpdate(true);
+      try {
+        const res = await api.checkForUpdates();
+        setAppVersion(res.currentVersion);
+        if (res.status === "update_available" && res.info) {
+          setUpdateInfo(res.info);
+          if (manual) {
+            setUpdateModalOpen(true);
+          }
+        } else if (res.status === "up_to_date") {
+          setUpdateInfo(null);
+          if (manual) {
+            pushToast(`Bạn đang dùng phiên bản mới nhất (v${res.currentVersion})`);
+          }
+        } else if (manual) {
+          pushToast(res.errorMessage || "Không kiểm tra được phiên bản mới (đang offline)");
+        }
+      } catch (err) {
+        if (manual) {
+          pushToast(`Lỗi kiểm tra cập nhật: ${String(err)}`);
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [pushToast],
+  );
+
+  useEffect(() => {
+    api
+      .getAppVersion()
+      .then((v) => setAppVersion(v))
+      .catch(() => {});
+    const timer = window.setTimeout(() => {
+      void runUpdateCheck(false);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [runUpdateCheck]);
+
   // Global Cmd+K / Escape shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -140,6 +198,7 @@ export function App() {
         else if (editingReceipt) setEditingReceipt(null);
         else if (importOpen) setImportOpen(false);
         else if (exportOpen) setExportOpen(false);
+        else if (updateModalOpen) setUpdateModalOpen(false);
         else if (inspectedLotId !== null) setInspectedLotId(null);
       }
     };
@@ -152,6 +211,7 @@ export function App() {
     editingReceipt,
     importOpen,
     exportOpen,
+    updateModalOpen,
     inspectedLotId,
   ]);
 
@@ -225,25 +285,47 @@ export function App() {
               <span>Xuất file</span>
             </SpecularButton>
           </div>
+          {updateInfo?.hasUpdate ? (
+            <SpecularButton
+              variant="primary"
+              style={{ width: "100%", height: "30px", fontSize: "12.5px" }}
+              onClick={() => setUpdateModalOpen(true)}
+            >
+              <ArrowDownCircle size={14} />
+              <span>Cập nhật v{updateInfo.latestVersion}</span>
+            </SpecularButton>
+          ) : null}
           <div className="theme-row">
-            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Giao diện:{" "}
+            <span className="tabular" style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+              v{appVersion} ·{" "}
               {theme === "system" ? "Hệ thống" : theme === "light" ? "Sáng" : "Tối"}
             </span>
-            <button
-              type="button"
-              className="btn-icon"
-              aria-label="Đổi chế độ giao diện sáng hoặc tối"
-              onClick={cycleTheme}
-            >
-              {theme === "system" ? (
-                <Monitor size={15} />
-              ) : theme === "light" ? (
-                <Sun size={15} />
-              ) : (
-                <Moon size={15} />
-              )}
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Kiểm tra phiên bản mới"
+                title="Kiểm tra cập nhật"
+                disabled={checkingUpdate}
+                onClick={() => void runUpdateCheck(true)}
+              >
+                <RefreshCw size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Đổi chế độ giao diện sáng hoặc tối"
+                onClick={cycleTheme}
+              >
+                {theme === "system" ? (
+                  <Monitor size={15} />
+                ) : theme === "light" ? (
+                  <Sun size={15} />
+                ) : (
+                  <Moon size={15} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -385,6 +467,12 @@ export function App() {
         onExported={(savedPath) =>
           pushToast(`Đã xuất file: ${savedPath.split("/").pop()}`, savedPath)
         }
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        info={updateInfo}
+        onClose={() => setUpdateModalOpen(false)}
       />
 
       {/* Toast Notifications */}
