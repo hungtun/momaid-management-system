@@ -3,12 +3,13 @@ use crate::expenses::exporter::{export_expenses_csv, export_expenses_xlsx};
 use crate::expenses::models::{
     CreateExpenseInput, ExpenseBranchDto, ExpenseBudgetDto, ExpenseCategoryDto, ExpenseDto,
     ExpenseOptionsDto, ExpensePayerDto, ExportExpensesRequest, GenerateRecurringResultDto,
-    ReceiptInfoDto, RecurringExpenseDto, UpdateExpenseInput, UpsertBranchInput,
+    LocalUploadFileDto, ReceiptInfoDto, RecurringExpenseDto, UpdateExpenseInput, UpsertBranchInput,
     UpsertExpenseBudgetInput, UpsertExpenseCategoryInput, UpsertExpensePayerInput,
     UpsertRecurringExpenseInput,
 };
 use crate::expenses::receipts::{
-    copy_receipt_into_dir, read_receipt_from_dir, remove_receipt_if_unused, resolve_receipt_path,
+    copy_receipt_into_dir, read_file_for_upload, read_receipt_from_dir, remove_receipt_if_unused,
+    resolve_receipt_path, write_cached_receipt,
 };
 use crate::expenses::repository;
 use crate::factory_orders::commands::DbState;
@@ -278,4 +279,73 @@ pub fn export_expenses_data(
     }
 
     Ok(req.output_path)
+}
+
+#[tauri::command]
+pub fn read_local_file_for_upload(source_path: String) -> Result<LocalUploadFileDto, String> {
+    read_file_for_upload(PathBuf::from(source_path).as_path()).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn read_local_receipt_for_migration(
+    app: AppHandle,
+    file_name: String,
+) -> Result<LocalUploadFileDto, String> {
+    let dir = receipts_dir(&app).map_err(map_err)?;
+    let full = resolve_receipt_path(&dir, &file_name).map_err(map_err)?;
+    read_file_for_upload(&full).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn cache_cloud_receipt(
+    app: AppHandle,
+    file_name: String,
+    base64: String,
+) -> Result<String, String> {
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("Không xác định được thư mục dữ liệu: {}", e))?;
+    let cache_dir = data_dir.join("receipts_cache");
+    let dest = write_cached_receipt(&cache_dir, &file_name, &base64).map_err(map_err)?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn open_cached_receipt(app: AppHandle, file_name: String) -> Result<(), String> {
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("Không xác định được thư mục dữ liệu: {}", e))?;
+    let cache_dir = data_dir.join("receipts_cache");
+    let full_path = resolve_receipt_path(&cache_dir, &file_name).map_err(map_err)?;
+    if !full_path.is_file() {
+        return Err("Không tìm thấy tệp hóa đơn đã tải về".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&full_path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_expenses_payload(
+    format: String,
+    output_path: String,
+    expenses: Vec<ExpenseDto>,
+    scope_label: Option<String>,
+) -> Result<String, String> {
+    let out_path = PathBuf::from(&output_path);
+    match format.as_str() {
+        "xlsx" => {
+            export_expenses_xlsx(&out_path, &expenses, scope_label.as_deref()).map_err(map_err)?
+        }
+        "csv" => export_expenses_csv(&out_path, &expenses).map_err(map_err)?,
+        other => return Err(format!("Định dạng xuất không hỗ trợ: {}", other)),
+    }
+    Ok(output_path)
 }

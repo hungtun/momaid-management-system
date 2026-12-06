@@ -305,3 +305,11 @@ pub struct ExportRequest {
     pub lot_ids: Option<Vec<i64>>,
     pub receiving_ids: Option<Vec<i64>>,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedCsvSnapshotDto {
+    pub lots: Vec<OrderLotDto>,
+    pub receiving: Vec<ReceivingEntryDto>,
+    pub result: ImportResultDto,
+}

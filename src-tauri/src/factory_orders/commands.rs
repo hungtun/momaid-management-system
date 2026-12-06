@@ -1,4 +1,4 @@
-use crate::db::AppError;
+use crate::db::{init_schema, AppError};
 use crate::factory_orders::csv_import::{import_csv_into_db, preview_csv_import};
 use crate::factory_orders::exporter::{
     export_orders_csv, export_receiving_csv, export_workbook_xlsx,
@@ -6,8 +6,8 @@ use crate::factory_orders::exporter::{
 use crate::factory_orders::models::{
     AnomalyDto, BatchReceiveInput, CatalogOptionsDto, CatalogSummaryDto, CreateBatchOrderInput,
     DashboardStatsDto, ExportRequest, ImportPreviewDto, ImportResultDto, OrderLotDto,
-    PatchLotStatusInput, ReceivingEntryDto, SavedColorDto, SavedModelDto, UpdateLotInput,
-    UpdateReceivingInput, UpsertSavedColorInput, UpsertSavedModelInput,
+    ParsedCsvSnapshotDto, PatchLotStatusInput, ReceivingEntryDto, SavedColorDto, SavedModelDto,
+    UpdateLotInput, UpdateReceivingInput, UpsertSavedColorInput, UpsertSavedModelInput,
 };
 use crate::factory_orders::repository;
 use rusqlite::Connection;
@@ -224,6 +224,59 @@ pub fn export_data(state: State<'_, DbState>, req: ExportRequest) -> Result<Stri
     }
 
     Ok(req.output_path)
+}
+
+#[tauri::command]
+pub fn export_factory_payload(
+    format: String,
+    output_path: String,
+    lots: Vec<OrderLotDto>,
+    entries: Vec<ReceivingEntryDto>,
+    catalog: Vec<CatalogSummaryDto>,
+) -> Result<String, String> {
+    let out_path = PathBuf::from(&output_path);
+    match format.as_str() {
+        "xlsx" => export_workbook_xlsx(&out_path, &lots, &entries, &catalog).map_err(map_err)?,
+        "orders_csv" => export_orders_csv(&out_path, &lots).map_err(map_err)?,
+        "receiving_csv" => export_receiving_csv(&out_path, &entries).map_err(map_err)?,
+        other => return Err(format!("Định dạng xuất không hỗ trợ: {}", other)),
+    }
+    Ok(output_path)
+}
+
+#[tauri::command]
+pub fn parse_csv_files_snapshot(
+    orders_path: Option<String>,
+    receiving_path: Option<String>,
+) -> Result<ParsedCsvSnapshotDto, String> {
+    let orders_str = match orders_path {
+        Some(p) if !p.trim().is_empty() => {
+            Some(std::fs::read_to_string(p).map_err(|e| e.to_string())?)
+        }
+        _ => None,
+    };
+    let receiving_str = match receiving_path {
+        Some(p) if !p.trim().is_empty() => {
+            Some(std::fs::read_to_string(p).map_err(|e| e.to_string())?)
+        }
+        _ => None,
+    };
+    let mut mem_conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    init_schema(&mem_conn).map_err(map_err)?;
+    let result = import_csv_into_db(
+        &mut mem_conn,
+        orders_str.as_deref(),
+        receiving_str.as_deref(),
+        true,
+    )
+    .map_err(map_err)?;
+    let lots = repository::list_order_lots(&mem_conn).map_err(map_err)?;
+    let receiving = repository::list_receiving_entries(&mem_conn, None, false).map_err(map_err)?;
+    Ok(ParsedCsvSnapshotDto {
+        lots,
+        receiving,
+        result,
+    })
 }
 
 #[tauri::command]

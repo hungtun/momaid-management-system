@@ -472,3 +472,24 @@ export interface ExportExpensesRequest {
   expenseIds?: number[];
   scopeLabel?: string;
 }
+
+export interface LocalUploadFileDto {
+  originalName: string;
+  ext: string;
+  mimeType: string;
+  sizeBytes: number;
+  base64: string;
+}
+
+export interface ParsedCsvSnapshotDto {
+  lots: OrderLotDto[];
+  receiving: ReceivingEntryDto[];
+  result: ImportResultDto;
+}
+
+export interface CloudMigrationResultDto {
+  lotsMigrated: number;
+  receivingMigrated: number;
+  expensesMigrated: number;
+  receiptsUploaded: number;
+}

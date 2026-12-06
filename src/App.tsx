@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownCircle,
+  Cloud,
+  CloudOff,
   Download,
   FileUp,
   FolderOpen,
@@ -14,8 +16,17 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import logoUrl from "./assets/logo.png";
+import { CloudSyncModal } from "./components/CloudSyncModal";
 import { SpecularButton } from "./components/LiquidPrimitives";
 import { UpdateModal } from "./components/UpdateModal";
+import {
+  getBackendMode,
+  getSupabaseClient,
+  isCloudActive,
+  setCloudSessionActive,
+  subscribeRealtimeTables,
+  type BackendMode,
+} from "./services/supabaseClient";
 import { ALL_VIEWS, FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
 import { ExpenseInspectorDrawer } from "./modules/expenses/ExpenseInspectorDrawer";
 import { ExpenseModal } from "./modules/expenses/ExpenseModal";
@@ -149,10 +160,15 @@ export function App() {
     label: string;
   }>({ ids: [], label: "" });
 
-  const [appVersion, setAppVersion] = useState("0.2.0");
+  const [appVersion, setAppVersion] = useState("0.3.0");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+
+  const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
+  const [backendMode, setBackendModeState] = useState<BackendMode>(() => getBackendMode());
+  const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
 
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
 
@@ -192,15 +208,71 @@ export function App() {
       setExpenses(nextExpenses);
       setExpenseOptions(nextExpOpts);
     } catch (err) {
-      setLoadError(`Không thể tải dữ liệu từ SQLite: ${String(err)}`);
+      const source = isCloudActive() ? "Supabase Cloud" : "SQLite";
+      setLoadError(`Không thể tải dữ liệu từ ${source}: ${String(err)}`);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const syncAuthState = useCallback(async () => {
+    const client = getSupabaseClient();
+    const mode = getBackendMode();
+    setBackendModeState(mode);
+    if (!client) {
+      setCloudSessionActive(false);
+      setCloudUserEmail(null);
+      return;
+    }
+    try {
+      const { data } = await client.auth.getSession();
+      const email = data.session?.user?.email ?? null;
+      setCloudSessionActive(Boolean(email));
+      setCloudUserEmail(email);
+    } catch {
+      setCloudSessionActive(false);
+      setCloudUserEmail(null);
+    }
+  }, []);
+
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    let active = true;
+    const init = async () => {
+      await syncAuthState();
+      if (active) setAuthReady(true);
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [syncAuthState]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email ?? null;
+      setCloudSessionActive(Boolean(email));
+      setCloudUserEmail(email);
+      setBackendModeState(getBackendMode());
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [authReady, cloudUserEmail]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    void refreshAll();
+  }, [authReady, refreshAll]);
+
+  useEffect(() => {
+    if (!authReady || !cloudUserEmail || backendMode !== "cloud") return;
+    return subscribeRealtimeTables(() => {
+      void refreshAll();
+    });
+  }, [authReady, cloudUserEmail, backendMode, refreshAll]);
 
   const runUpdateCheck = useCallback(
     async (manual: boolean) => {
@@ -289,6 +361,7 @@ export function App() {
           importOpen ||
           exportOpen ||
           updateModalOpen ||
+          cloudModalOpen ||
           expenseModalOpen ||
           editingExpense !== null ||
           recurringOpen ||
@@ -321,6 +394,7 @@ export function App() {
         else if (importOpen) setImportOpen(false);
         else if (exportOpen) setExportOpen(false);
         else if (updateModalOpen) setUpdateModalOpen(false);
+        else if (cloudModalOpen) setCloudModalOpen(false);
         else if (expenseModalOpen) setExpenseModalOpen(false);
         else if (editingExpense) setEditingExpense(null);
         else if (recurringOpen) setRecurringOpen(false);
@@ -344,6 +418,7 @@ export function App() {
     importOpen,
     exportOpen,
     updateModalOpen,
+    cloudModalOpen,
     expenseModalOpen,
     editingExpense,
     recurringOpen,
@@ -436,7 +511,11 @@ export function App() {
             />
             <div>
               <div className="brand-title">Momaid</div>
-              <div className="brand-sub">Quản lý Shop Offline</div>
+              <div className="brand-sub">
+                {cloudUserEmail && backendMode === "cloud"
+                  ? "Đồng bộ Cloud Realtime"
+                  : "Quản lý Shop Offline"}
+              </div>
             </div>
           </div>
 
@@ -519,6 +598,29 @@ export function App() {
         </div>
 
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className="cloud-status-btn"
+            aria-label="Mở cài đặt đồng bộ Cloud Supabase"
+            onClick={() => setCloudModalOpen(true)}
+          >
+            <span
+              className="cloud-status-dot"
+              data-online={cloudUserEmail && backendMode === "cloud" ? "true" : "false"}
+            />
+            {cloudUserEmail && backendMode === "cloud" ? (
+              <Cloud size={13} style={{ flexShrink: 0, color: "var(--green)" }} />
+            ) : (
+              <CloudOff size={13} style={{ flexShrink: 0, color: "var(--text-tertiary)" }} />
+            )}
+            <span className="truncate" style={{ flex: 1, textAlign: "left" }}>
+              {cloudUserEmail && backendMode === "cloud"
+                ? `Cloud · ${cloudUserEmail.split("@")[0]}`
+                : cloudUserEmail
+                  ? "Offline · Đã đăng nhập"
+                  : "Offline · Kết nối Cloud"}
+            </span>
+          </button>
           <div className="sidebar-actions">
             <SpecularButton onClick={() => setImportOpen(true)}>
               <FileUp size={14} />
@@ -848,6 +950,21 @@ export function App() {
         open={updateModalOpen}
         info={updateInfo}
         onClose={() => setUpdateModalOpen(false)}
+      />
+
+      <CloudSyncModal
+        open={cloudModalOpen}
+        userEmail={cloudUserEmail}
+        backendMode={backendMode}
+        onClose={() => setCloudModalOpen(false)}
+        onAuthOrModeChanged={async () => {
+          await syncAuthState();
+          setInspectedLotId(null);
+          setInspectedExpenseId(null);
+          setLoading(true);
+          await refreshAll();
+        }}
+        onToast={pushToast}
       />
 
       {/* Toast Notifications */}

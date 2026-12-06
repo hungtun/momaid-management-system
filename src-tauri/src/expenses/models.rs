@@ -216,3 +216,13 @@ pub struct ExportExpensesRequest {
     pub expense_ids: Option<Vec<i64>>,
     pub scope_label: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalUploadFileDto {
+    pub original_name: String,
+    pub ext: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
+    pub base64: String,
+}

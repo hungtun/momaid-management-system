@@ -1,33 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
 import type {
-  AnomalyDto,
   BatchReceiveInput,
-  CatalogOptionsDto,
-  CatalogSummaryDto,
   CreateBatchOrderInput,
   CreateExpenseInput,
-  DashboardStatsDto,
-  ExpenseBranchDto,
-  ExpenseBudgetDto,
-  ExpenseCategoryDto,
-  ExpenseDto,
-  ExpenseOptionsDto,
-  ExpensePayerDto,
   ExportExpensesRequest,
   ExportRequest,
-  GenerateRecurringResultDto,
-  ImportPreviewDto,
-  ImportResultDto,
-  InstallOutcome,
-  OrderLotDto,
   PatchLotStatusInput,
-  ReceiptInfoDto,
-  ReceivingEntryDto,
-  RecurringExpenseDto,
   ReimbursementStatus,
-  SavedColorDto,
-  SavedModelDto,
-  UpdateCheckResultDto,
   UpdateExpenseInput,
   UpdateLotInput,
   UpdateReceivingInput,
@@ -39,126 +17,93 @@ import type {
   UpsertSavedColorInput,
   UpsertSavedModelInput,
 } from "./types";
+import { localApi } from "./services/localApi";
+import { supabaseApi } from "./services/supabaseApi";
+import { isCloudActive } from "./services/supabaseClient";
+
+const backend = () => (isCloudActive() ? supabaseApi : localApi);
 
 export const api = {
-  listOrderLots: () => invoke<OrderLotDto[]>("list_order_lots"),
-  getDashboardStats: () => invoke<DashboardStatsDto>("get_dashboard_stats"),
-  getNextOrderCode: () => invoke<string>("get_next_order_code"),
-  getCatalogOptions: () => invoke<CatalogOptionsDto>("get_catalog_options"),
-  createBatchOrder: (input: CreateBatchOrderInput) =>
-    invoke<number[]>("create_batch_order", { input }),
-  updateOrderLot: (input: UpdateLotInput) =>
-    invoke<void>("update_order_lot", { input }),
-  patchLotStatus: (input: PatchLotStatusInput) =>
-    invoke<void>("patch_lot_status", { input }),
-  deleteOrderLot: (lotId: number) =>
-    invoke<void>("delete_order_lot", { lotId }),
+  /* Factory Orders */
+  listOrderLots: () => backend().listOrderLots(),
+  getDashboardStats: () => backend().getDashboardStats(),
+  getNextOrderCode: () => backend().getNextOrderCode(),
+  getCatalogOptions: () => backend().getCatalogOptions(),
+  createBatchOrder: (input: CreateBatchOrderInput) => backend().createBatchOrder(input),
+  updateOrderLot: (input: UpdateLotInput) => backend().updateOrderLot(input),
+  patchLotStatus: (input: PatchLotStatusInput) => backend().patchLotStatus(input),
+  deleteOrderLot: (lotId: number) => backend().deleteOrderLot(lotId),
   listReceivingEntries: (lotId: number | null, unlinkedOnly: boolean) =>
-    invoke<ReceivingEntryDto[]>("list_receiving_entries", {
-      lotId,
-      unlinkedOnly,
-    }),
-  createReceivingBatch: (input: BatchReceiveInput) =>
-    invoke<number[]>("create_receiving_batch", { input }),
-  updateReceivingEntry: (input: UpdateReceivingInput) =>
-    invoke<void>("update_receiving_entry", { input }),
-  deleteReceivingEntry: (id: number) =>
-    invoke<void>("delete_receiving_entry", { id }),
-  listAnomalies: (includeResolved: boolean) =>
-    invoke<AnomalyDto[]>("list_anomalies", { includeResolved }),
+    backend().listReceivingEntries(lotId, unlinkedOnly),
+  createReceivingBatch: (input: BatchReceiveInput) => backend().createReceivingBatch(input),
+  updateReceivingEntry: (input: UpdateReceivingInput) => backend().updateReceivingEntry(input),
+  deleteReceivingEntry: (id: number) => backend().deleteReceivingEntry(id),
+  listAnomalies: (includeResolved: boolean) => backend().listAnomalies(includeResolved),
   resolveAnomaly: (anomalyId: number, resolved: boolean) =>
-    invoke<void>("resolve_anomaly", { anomalyId, resolved }),
+    backend().resolveAnomaly(anomalyId, resolved),
   fixDuplicateSize: (lotId: number, oldSize: string, newSize: string) =>
-    invoke<void>("fix_duplicate_size", { lotId, oldSize, newSize }),
-  getCatalogSummary: () => invoke<CatalogSummaryDto[]>("get_catalog_summary"),
-  previewCsvFiles: (
-    ordersPath: string | null,
-    receivingPath: string | null,
-  ) =>
-    invoke<ImportPreviewDto>("preview_csv_files", {
-      ordersPath,
-      receivingPath,
-    }),
+    backend().fixDuplicateSize(lotId, oldSize, newSize),
+  getCatalogSummary: () => backend().getCatalogSummary(),
+  previewCsvFiles: (ordersPath: string | null, receivingPath: string | null) =>
+    localApi.previewCsvFiles(ordersPath, receivingPath),
   importCsvFiles: (
     ordersPath: string | null,
     receivingPath: string | null,
     replaceExisting: boolean,
-  ) =>
-    invoke<ImportResultDto>("import_csv_files", {
-      ordersPath,
-      receivingPath,
-      replaceExisting,
-    }),
-  clearAllData: () => invoke<void>("clear_all_data"),
-  exportData: (req: ExportRequest) => invoke<string>("export_data", { req }),
-  revealInFinder: (path: string) => invoke<void>("reveal_in_finder", { path }),
-  listSavedColors: () => invoke<SavedColorDto[]>("list_saved_colors"),
-  upsertSavedColor: (input: UpsertSavedColorInput) =>
-    invoke<SavedColorDto>("upsert_saved_color", { input }),
-  deleteSavedColor: (id: number) => invoke<void>("delete_saved_color", { id }),
-  listSavedModels: () => invoke<SavedModelDto[]>("list_saved_models"),
-  upsertSavedModel: (input: UpsertSavedModelInput) =>
-    invoke<SavedModelDto>("upsert_saved_model", { input }),
-  deleteSavedModel: (id: number) => invoke<void>("delete_saved_model", { id }),
-  getAppVersion: () => invoke<string>("get_app_version"),
-  checkForUpdates: () => invoke<UpdateCheckResultDto>("check_for_updates"),
+  ) => backend().importCsvFiles(ordersPath, receivingPath, replaceExisting),
+  clearAllData: () => backend().clearAllData(),
+  exportData: (req: ExportRequest) => backend().exportData(req),
+  revealInFinder: (path: string) => localApi.revealInFinder(path),
+  listSavedColors: () => backend().listSavedColors(),
+  upsertSavedColor: (input: UpsertSavedColorInput) => backend().upsertSavedColor(input),
+  deleteSavedColor: (id: number) => backend().deleteSavedColor(id),
+  listSavedModels: () => backend().listSavedModels(),
+  upsertSavedModel: (input: UpsertSavedModelInput) => backend().upsertSavedModel(input),
+  deleteSavedModel: (id: number) => backend().deleteSavedModel(id),
+
+  /* App & Updater (always native) */
+  getAppVersion: () => localApi.getAppVersion(),
+  checkForUpdates: () => localApi.checkForUpdates(),
   installUpdate: (url: string, totalBytes: number | null) =>
-    invoke<InstallOutcome>("install_update", { url, totalBytes }),
-  openExternalUrl: (url: string) =>
-    invoke<void>("open_external_url", { url }),
+    localApi.installUpdate(url, totalBytes),
+  openExternalUrl: (url: string) => localApi.openExternalUrl(url),
 
   /* Expenses Module */
-  listExpenses: () => invoke<ExpenseDto[]>("list_expenses"),
-  getExpenseOptions: () => invoke<ExpenseOptionsDto>("get_expense_options"),
-  createExpense: (input: CreateExpenseInput) =>
-    invoke<number>("create_expense", { input }),
-  updateExpense: (input: UpdateExpenseInput) =>
-    invoke<void>("update_expense", { input }),
-  deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
-  duplicateExpense: (id: number) => invoke<number>("duplicate_expense", { id }),
+  listExpenses: () => backend().listExpenses(),
+  getExpenseOptions: () => backend().getExpenseOptions(),
+  createExpense: (input: CreateExpenseInput) => backend().createExpense(input),
+  updateExpense: (input: UpdateExpenseInput) => backend().updateExpense(input),
+  deleteExpense: (id: number) => backend().deleteExpense(id),
+  duplicateExpense: (id: number) => backend().duplicateExpense(id),
   setExpenseReimbursement: (id: number, status: ReimbursementStatus) =>
-    invoke<void>("set_expense_reimbursement", { id, status }),
+    backend().setExpenseReimbursement(id, status),
   reimbursePayerBatch: (params: {
     payer: string;
     expenseType?: string | null;
     branch?: string | null;
     billingMonth?: string | null;
-  }) => invoke<number>("reimburse_payer_batch", params),
-  upsertExpenseBranch: (input: UpsertBranchInput) =>
-    invoke<ExpenseBranchDto>("upsert_expense_branch", { input }),
-  deleteExpenseBranch: (id: number) =>
-    invoke<void>("delete_expense_branch", { id }),
+  }) => backend().reimbursePayerBatch(params),
+  upsertExpenseBranch: (input: UpsertBranchInput) => backend().upsertExpenseBranch(input),
+  deleteExpenseBranch: (id: number) => backend().deleteExpenseBranch(id),
   setBranchSetupCompleted: (id: number, completed: boolean) =>
-    invoke<ExpenseBranchDto>("set_branch_setup_completed", { id, completed }),
+    backend().setBranchSetupCompleted(id, completed),
   upsertExpenseCategory: (input: UpsertExpenseCategoryInput) =>
-    invoke<ExpenseCategoryDto>("upsert_expense_category", { input }),
-  deleteExpenseCategory: (id: number) =>
-    invoke<void>("delete_expense_category", { id }),
-  upsertExpensePayer: (input: UpsertExpensePayerInput) =>
-    invoke<ExpensePayerDto>("upsert_expense_payer", { input }),
-  deleteExpensePayer: (id: number) =>
-    invoke<void>("delete_expense_payer", { id }),
-  upsertExpenseBudget: (input: UpsertExpenseBudgetInput) =>
-    invoke<ExpenseBudgetDto>("upsert_expense_budget", { input }),
-  deleteExpenseBudget: (id: number) =>
-    invoke<void>("delete_expense_budget", { id }),
+    backend().upsertExpenseCategory(input),
+  deleteExpenseCategory: (id: number) => backend().deleteExpenseCategory(id),
+  upsertExpensePayer: (input: UpsertExpensePayerInput) => backend().upsertExpensePayer(input),
+  deleteExpensePayer: (id: number) => backend().deleteExpensePayer(id),
+  upsertExpenseBudget: (input: UpsertExpenseBudgetInput) => backend().upsertExpenseBudget(input),
+  deleteExpenseBudget: (id: number) => backend().deleteExpenseBudget(id),
   upsertRecurringExpense: (input: UpsertRecurringExpenseInput) =>
-    invoke<RecurringExpenseDto>("upsert_recurring_expense", { input }),
-  deleteRecurringExpense: (id: number) =>
-    invoke<void>("delete_recurring_expense", { id }),
+    backend().upsertRecurringExpense(input),
+  deleteRecurringExpense: (id: number) => backend().deleteRecurringExpense(id),
   generateRecurringExpenses: (billingMonth: string, branch: string | null) =>
-    invoke<GenerateRecurringResultDto>("generate_recurring_expenses", {
-      billingMonth,
-      branch,
-    }),
-  saveExpenseReceipt: (sourcePath: string) =>
-    invoke<ReceiptInfoDto>("save_expense_receipt", { sourcePath }),
+    backend().generateRecurringExpenses(billingMonth, branch),
+  saveExpenseReceipt: (sourcePath: string) => backend().saveExpenseReceipt(sourcePath),
   readExpenseReceipt: (fileName: string, originalName: string) =>
-    invoke<ReceiptInfoDto>("read_expense_receipt", { fileName, originalName }),
-  deleteOrphanReceipt: (fileName: string) =>
-    invoke<void>("delete_orphan_receipt", { fileName }),
-  openExpenseReceipt: (fileName: string) =>
-    invoke<void>("open_expense_receipt", { fileName }),
-  exportExpensesData: (req: ExportExpensesRequest) =>
-    invoke<string>("export_expenses_data", { req }),
+    backend().readExpenseReceipt(fileName, originalName),
+  deleteOrphanReceipt: (fileName: string) => backend().deleteOrphanReceipt(fileName),
+  openExpenseReceipt: (fileName: string) => backend().openExpenseReceipt(fileName),
+  revealExpenseReceipt: (fileName: string) => backend().revealExpenseReceipt(fileName),
+  exportExpensesData: (req: ExportExpensesRequest) => backend().exportExpensesData(req),
 };

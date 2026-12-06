@@ -7,8 +7,9 @@ mod tests {
         UpsertExpenseCategoryInput, UpsertRecurringExpenseInput,
     };
     use crate::expenses::receipts::{
-        base64_encode, copy_receipt_into_dir, read_receipt_from_dir, remove_receipt_if_unused,
-        validate_safe_filename,
+        base64_decode, base64_encode, copy_receipt_into_dir, read_file_for_upload,
+        read_receipt_from_dir, remove_receipt_if_unused, validate_safe_filename,
+        write_cached_receipt,
     };
     use crate::expenses::repository::{
         clamp_date_for_month, create_expense, delete_expense_branch, duplicate_expense,
@@ -38,6 +39,11 @@ mod tests {
         assert_eq!(base64_encode(b"fo"), "Zm8=");
         assert_eq!(base64_encode(b"foo"), "Zm9v");
         assert_eq!(base64_encode(b"Momaid"), "TW9tYWlk");
+        assert_eq!(base64_decode("TW9tYWlk").unwrap(), b"Momaid");
+        assert_eq!(base64_decode("Zg==").unwrap(), b"f");
+        assert_eq!(base64_decode("Zm8=").unwrap(), b"fo");
+        assert_eq!(base64_decode("Zm9v").unwrap(), b"foo");
+        assert!(base64_decode("not_valid!").is_err());
 
         assert!(validate_safe_filename("../secret.png").is_err());
         assert!(validate_safe_filename("a/b.png").is_err());
@@ -63,6 +69,13 @@ mod tests {
         let read_back = read_receipt_from_dir(&saved.file_name, "hoa_don.png", &receipts_dir).unwrap();
         assert!(read_back.exists);
         assert_eq!(read_back.original_name, "hoa_don.png");
+
+        // Upload helper & cache roundtrip
+        let upload_dto = read_file_for_upload(&src_png).unwrap();
+        assert_eq!(upload_dto.ext, "png");
+        let cache_dir = dir.join("receipts_cache");
+        let cached_path = write_cached_receipt(&cache_dir, "cloud_1.png", &upload_dto.base64).unwrap();
+        assert_eq!(fs::read(&cached_path).unwrap(), &[0x89, b'P', b'N', b'G', 1, 2, 3, 4]);
 
         // Orphan cleanup deletes unused file
         remove_receipt_if_unused(&conn, &receipts_dir, &saved.file_name).unwrap();

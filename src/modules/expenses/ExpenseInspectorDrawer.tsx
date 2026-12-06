@@ -418,14 +418,22 @@ export function ExpenseInspectorDrawer({
                       <>
                         <SpecularButton
                           style={{ height: "28px", padding: "0 9px", fontSize: "12px" }}
-                          onClick={() => void api.openExpenseReceipt(expense.receiptFile)}
+                          onClick={() =>
+                            void api
+                              .openExpenseReceipt(expense.receiptFile)
+                              .catch((err) => onToast(`Không mở được hóa đơn: ${String(err)}`))
+                          }
                         >
                           <ExternalLink size={12} />
                           <span>Mở xem</span>
                         </SpecularButton>
                         <SpecularButton
                           style={{ height: "28px", padding: "0 9px", fontSize: "12px" }}
-                          onClick={() => void api.revealInFinder(receiptInfo.fullPath)}
+                          onClick={() =>
+                            void api
+                              .revealExpenseReceipt(expense.receiptFile)
+                              .catch((err) => onToast(`Không mở được Finder: ${String(err)}`))
+                          }
                         >
                           <FolderOpen size={12} />
                           <span>Finder</span>

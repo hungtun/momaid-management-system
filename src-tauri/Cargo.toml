@@ -1,6 +1,6 @@
 [package]
 name = "momaid"
-version = "0.2.0"
+version = "0.3.0"
 description = "Momaid offline shop management application"
 authors = ["Momaid"]
 edition = "2021"

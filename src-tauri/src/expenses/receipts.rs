@@ -1,5 +1,5 @@
 use crate::db::{AppError, AppResult};
-use crate::expenses::models::ReceiptInfoDto;
+use crate::expenses::models::{LocalUploadFileDto, ReceiptInfoDto};
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,104 @@ pub fn base64_encode(input: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Pure-Rust RFC 4648 Base64 decoder (ignores ASCII whitespace).
+pub fn base64_decode(input: &str) -> AppResult<Vec<u8>> {
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() {
+        return Ok(Vec::new());
+    }
+    if cleaned.len() % 4 != 0 {
+        return Err(AppError::Validation("Dữ liệu base64 không hợp lệ".to_string()));
+    }
+    fn decode_val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+    for chunk in cleaned.chunks(4) {
+        let a = decode_val(chunk[0])
+            .ok_or_else(|| AppError::Validation("Ký tự base64 không hợp lệ".to_string()))?;
+        let b = decode_val(chunk[1])
+            .ok_or_else(|| AppError::Validation("Ký tự base64 không hợp lệ".to_string()))?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = decode_val(chunk[2])
+                .ok_or_else(|| AppError::Validation("Ký tự base64 không hợp lệ".to_string()))?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = decode_val(chunk[3]).ok_or_else(|| {
+                    AppError::Validation("Ký tự base64 không hợp lệ".to_string())
+                })?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn read_file_for_upload(source_path: &Path) -> AppResult<LocalUploadFileDto> {
+    if !source_path.is_file() {
+        return Err(AppError::NotFound(format!(
+            "Không tìm thấy tệp hóa đơn: {}",
+            source_path.display()
+        )));
+    }
+    let ext = source_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let (mime_type, _) = mime_for_ext(&ext).ok_or_else(|| {
+        AppError::Validation(
+            "Chỉ hỗ trợ ảnh (PNG, JPG, WEBP, GIF, HEIC) hoặc tệp PDF".to_string(),
+        )
+    })?;
+    let meta = fs::metadata(source_path)?;
+    if meta.len() > MAX_RECEIPT_BYTES {
+        return Err(AppError::Validation(
+            "Tệp hóa đơn vượt quá giới hạn 20 MB".to_string(),
+        ));
+    }
+    let bytes = fs::read(source_path)?;
+    let original_name = source_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("hoa_don")
+        .to_string();
+
+    Ok(LocalUploadFileDto {
+        original_name,
+        ext,
+        mime_type: mime_type.to_string(),
+        size_bytes: meta.len(),
+        base64: base64_encode(&bytes),
+    })
+}
+
+pub fn write_cached_receipt(
+    cache_dir: &Path,
+    file_name: &str,
+    base64_data: &str,
+) -> AppResult<PathBuf> {
+    let dest = resolve_receipt_path(cache_dir, file_name)?;
+    fs::create_dir_all(cache_dir)?;
+    let bytes = base64_decode(base64_data)?;
+    if bytes.len() as u64 > MAX_RECEIPT_BYTES {
+        return Err(AppError::Validation("Tệp tải về vượt quá 20 MB".to_string()));
+    }
+    fs::write(&dest, bytes)?;
+    Ok(dest)
 }
 
 pub fn validate_safe_filename(name: &str) -> AppResult<&str> {
