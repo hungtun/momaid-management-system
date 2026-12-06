@@ -1,8 +1,18 @@
 pub mod db;
+pub mod expenses;
 pub mod factory_orders;
 pub mod updater;
 
 use db::open_connection;
+use expenses::commands::{
+    create_expense, delete_expense, delete_expense_branch, delete_expense_budget,
+    delete_expense_category, delete_expense_payer, delete_orphan_receipt,
+    delete_recurring_expense, duplicate_expense, export_expenses_data,
+    generate_recurring_expenses, get_expense_options, list_expenses, open_expense_receipt,
+    read_expense_receipt, reimburse_payer_batch, save_expense_receipt, set_branch_setup_completed,
+    set_expense_reimbursement, update_expense, upsert_expense_branch, upsert_expense_budget,
+    upsert_expense_category, upsert_expense_payer, upsert_recurring_expense,
+};
 use factory_orders::commands::{
     clear_all_data, create_batch_order, create_receiving_batch, delete_order_lot,
     delete_receiving_entry, delete_saved_color, delete_saved_model, export_data,
@@ -71,6 +81,31 @@ pub fn run() {
             list_saved_models,
             upsert_saved_model,
             delete_saved_model,
+            list_expenses,
+            get_expense_options,
+            create_expense,
+            update_expense,
+            delete_expense,
+            duplicate_expense,
+            set_expense_reimbursement,
+            reimburse_payer_batch,
+            upsert_expense_branch,
+            delete_expense_branch,
+            set_branch_setup_completed,
+            upsert_expense_category,
+            delete_expense_category,
+            upsert_expense_payer,
+            delete_expense_payer,
+            upsert_expense_budget,
+            delete_expense_budget,
+            upsert_recurring_expense,
+            delete_recurring_expense,
+            generate_recurring_expenses,
+            save_expense_receipt,
+            read_expense_receipt,
+            delete_orphan_receipt,
+            open_expense_receipt,
+            export_expenses_data,
             get_app_version,
             check_for_updates,
             install_update,

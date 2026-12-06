@@ -6,8 +6,9 @@ import {
   FolderOpen,
   Monitor,
   Moon,
-  Palette,
+  Plus,
   RefreshCw,
+  Store,
   Sun,
   X,
 } from "lucide-react";
@@ -15,7 +16,12 @@ import { api } from "./api";
 import logoUrl from "./assets/logo.png";
 import { SpecularButton } from "./components/LiquidPrimitives";
 import { UpdateModal } from "./components/UpdateModal";
-import { FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
+import { ALL_VIEWS, FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
+import { ExpenseInspectorDrawer } from "./modules/expenses/ExpenseInspectorDrawer";
+import { ExpenseModal } from "./modules/expenses/ExpenseModal";
+import { ExpenseSettingsModal, type SettingsTab } from "./modules/expenses/ExpenseSettingsModal";
+import { ExpensesView } from "./modules/expenses/ExpensesView";
+import { RecurringExpensesModal } from "./modules/expenses/RecurringExpensesModal";
 import { CreateOrderModal } from "./modules/factory-orders/CreateOrderModal";
 import { EditLotModal } from "./modules/factory-orders/EditLotModal";
 import { EditReceiptModal } from "./modules/factory-orders/EditReceiptModal";
@@ -29,10 +35,15 @@ import { ReceivingView } from "./modules/factory-orders/ReceivingView";
 import type {
   CatalogOptionsDto,
   DashboardStatsDto,
+  ExpenseBranchDto,
+  ExpenseDto,
+  ExpenseOptionsDto,
+  ExpenseType,
   OrderLotDto,
   ReceivingEntryDto,
   UpdateInfoDto,
 } from "./types";
+import { currentMonthIso } from "./utils/format";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -95,7 +106,50 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
 
-  const [appVersion, setAppVersion] = useState("0.1.9");
+  // Expenses module state
+  const [expenses, setExpenses] = useState<ExpenseDto[]>([]);
+  const [expenseOptions, setExpenseOptions] = useState<ExpenseOptionsDto>({
+    branches: [],
+    categories: [],
+    payers: [],
+    budgets: [],
+    recurringTemplates: [],
+    months: [],
+  });
+  const expensesSearchRef = useRef<HTMLInputElement | null>(null);
+  const [activeBranchId, setActiveBranchId] = useState<number | null>(null);
+  const [branchModeMap, setBranchModeMap] = useState<Record<number, ExpenseType>>({});
+  const [inspectedExpenseId, setInspectedExpenseId] = useState<number | null>(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseDto | null>(null);
+  const [expenseModalDefaults, setExpenseModalDefaults] = useState<{
+    type: ExpenseType;
+    branch: string;
+    month: string;
+  }>({ type: "monthly", branch: "Nha Trang", month: currentMonthIso() });
+  const [recurringOpen, setRecurringOpen] = useState(false);
+  const [recurringDefaults, setRecurringDefaults] = useState<{ branch: string; month: string }>({
+    branch: "Nha Trang",
+    month: currentMonthIso(),
+  });
+  const [expenseSettingsOpen, setExpenseSettingsOpen] = useState(false);
+  const [expenseSettingsConfig, setExpenseSettingsConfig] = useState<{
+    tab: SettingsTab;
+    type: ExpenseType;
+    branch: string;
+    month: string;
+  }>({
+    tab: "budgets",
+    type: "setup",
+    branch: "Nha Trang",
+    month: currentMonthIso(),
+  });
+  const [filteredExpenseSnapshot, setFilteredExpenseSnapshot] = useState<{
+    ids: number[];
+    label: string;
+  }>({ ids: [], label: "" });
+
+  const [appVersion, setAppVersion] = useState("0.2.0");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -122,16 +176,21 @@ export function App() {
   const refreshAll = useCallback(async () => {
     setLoadError(null);
     try {
-      const [nextLots, nextStats, nextRec, nextOpts] = await Promise.all([
-        api.listOrderLots(),
-        api.getDashboardStats(),
-        api.listReceivingEntries(null, false),
-        api.getCatalogOptions(),
-      ]);
+      const [nextLots, nextStats, nextRec, nextOpts, nextExpenses, nextExpOpts] =
+        await Promise.all([
+          api.listOrderLots(),
+          api.getDashboardStats(),
+          api.listReceivingEntries(null, false),
+          api.getCatalogOptions(),
+          api.listExpenses(),
+          api.getExpenseOptions(),
+        ]);
       setLots(nextLots);
       setStats(nextStats);
       setReceiving(nextRec);
       setOptions(nextOpts);
+      setExpenses(nextExpenses);
+      setExpenseOptions(nextExpOpts);
     } catch (err) {
       setLoadError(`Không thể tải dữ liệu từ SQLite: ${String(err)}`);
     } finally {
@@ -184,13 +243,42 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [runUpdateCheck]);
 
+  const activeBranch = useMemo<ExpenseBranchDto | null>(() => {
+    if (expenseOptions.branches.length === 0) return null;
+    return (
+      expenseOptions.branches.find((b) => b.id === activeBranchId) ??
+      expenseOptions.branches[0]
+    );
+  }, [expenseOptions.branches, activeBranchId]);
+
+  const activeExpenseMode = useMemo<ExpenseType>(() => {
+    if (!activeBranch) return "monthly";
+    if (activeBranch.setupCompleted) {
+      return branchModeMap[activeBranch.id] ?? "monthly";
+    }
+    const explicit = branchModeMap[activeBranch.id];
+    if (explicit) return explicit;
+    const brExps = expenses.filter((e) => e.branch === activeBranch.name);
+    const hasSetup = brExps.some((e) => e.expenseType === "setup");
+    const hasMonthly = brExps.some((e) => e.expenseType === "monthly");
+    if (hasSetup && !hasMonthly) return "setup";
+    if (activeBranch.name.trim().toLowerCase() === "nha trang" && !hasMonthly) {
+      return "setup";
+    }
+    return "monthly";
+  }, [activeBranch, branchModeMap, expenses]);
+
   // Global Cmd+K / Cmd+N / Escape shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setActiveView("orders");
-        window.setTimeout(() => searchInputRef.current?.focus(), 20);
+        if (activeView === "expenses") {
+          window.setTimeout(() => expensesSearchRef.current?.focus(), 20);
+        } else {
+          setActiveView("orders");
+          window.setTimeout(() => searchInputRef.current?.focus(), 20);
+        }
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
         const hasOverlay =
           libraryOpen ||
@@ -200,10 +288,29 @@ export function App() {
           editingReceipt !== null ||
           importOpen ||
           exportOpen ||
-          updateModalOpen;
+          updateModalOpen ||
+          expenseModalOpen ||
+          editingExpense !== null ||
+          recurringOpen ||
+          expenseSettingsOpen;
         if (!hasOverlay) {
           e.preventDefault();
-          setCreateOrderOpen(true);
+          if (activeView === "expenses") {
+            if (!activeBranch) return;
+            if (activeExpenseMode === "setup" && activeBranch.setupCompleted) {
+              pushToast("Hồ sơ mở chi nhánh đã chốt — bấm Mở lại setup để ghi thêm");
+              return;
+            }
+            setEditingExpense(null);
+            setExpenseModalDefaults({
+              type: activeExpenseMode,
+              branch: activeBranch.name,
+              month: currentMonthIso(),
+            });
+            setExpenseModalOpen(true);
+          } else {
+            setCreateOrderOpen(true);
+          }
         }
       } else if (e.key === "Escape") {
         if (libraryOpen) setLibraryOpen(false);
@@ -214,12 +321,21 @@ export function App() {
         else if (importOpen) setImportOpen(false);
         else if (exportOpen) setExportOpen(false);
         else if (updateModalOpen) setUpdateModalOpen(false);
+        else if (expenseModalOpen) setExpenseModalOpen(false);
+        else if (editingExpense) setEditingExpense(null);
+        else if (recurringOpen) setRecurringOpen(false);
+        else if (expenseSettingsOpen) setExpenseSettingsOpen(false);
         else if (inspectedLotId !== null) setInspectedLotId(null);
+        else if (inspectedExpenseId !== null) setInspectedExpenseId(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    activeView,
+    activeBranch,
+    activeExpenseMode,
+    pushToast,
     libraryOpen,
     createOrderOpen,
     receiveModalOpen,
@@ -228,7 +344,12 @@ export function App() {
     importOpen,
     exportOpen,
     updateModalOpen,
+    expenseModalOpen,
+    editingExpense,
+    recurringOpen,
+    expenseSettingsOpen,
     inspectedLotId,
+    inspectedExpenseId,
   ]);
 
   const inspectedLot = useMemo(
@@ -236,8 +357,62 @@ export function App() {
     [lots, inspectedLotId],
   );
 
+  const inspectedExpense = useMemo(
+    () => expenses.find((e) => e.id === inspectedExpenseId) ?? null,
+    [expenses, inspectedExpenseId],
+  );
+
+  const pendingByBranch = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of expenses) {
+      if (e.reimbursementStatus === "pending") {
+        map.set(e.branch, (map.get(e.branch) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [expenses]);
+
+  const handleToggleSetupCompleted = useCallback(
+    async (branch: ExpenseBranchDto, completed: boolean) => {
+      try {
+        await api.setBranchSetupCompleted(branch.id, completed);
+        setBranchModeMap((prev) => ({
+          ...prev,
+          [branch.id]: completed ? "monthly" : "setup",
+        }));
+        await refreshAll();
+        pushToast(
+          completed
+            ? `Đã chốt hoàn tất mở chi nhánh ${branch.name} — chuyển về Hàng tháng`
+            : `Đã mở lại mục setup cho ${branch.name}`,
+        );
+      } catch (err) {
+        pushToast(`Lỗi cập nhật chi nhánh: ${String(err)}`);
+      }
+    },
+    [refreshAll, pushToast],
+  );
+
+  const handleDuplicateExpense = useCallback(
+    async (exp: ExpenseDto) => {
+      try {
+        const newId = await api.duplicateExpense(exp.id);
+        await refreshAll();
+        setInspectedExpenseId(newId);
+        pushToast(`Đã nhân bản khoản chi: ${exp.title}`);
+      } catch (err) {
+        pushToast(`Lỗi nhân bản: ${String(err)}`);
+      }
+    },
+    [refreshAll, pushToast],
+  );
+
+  const handleFilterSnapshotChange = useCallback((ids: number[], label: string) => {
+    setFilteredExpenseSnapshot({ ids, label });
+  }, []);
+
   const activeViewMeta =
-    FACTORY_ORDER_VIEWS.find((v) => v.id === activeView) ?? FACTORY_ORDER_VIEWS[0];
+    ALL_VIEWS.find((v) => v.id === activeView) ?? ALL_VIEWS[0];
 
   const cycleTheme = () => {
     setTheme((prev) =>
@@ -292,14 +467,59 @@ export function App() {
               );
             })}
           </nav>
+
+          <div className="nav-section-row" style={{ marginTop: "14px" }}>
+            <span className="nav-section-label" style={{ padding: 0 }}>
+              Chi phí chi nhánh
+            </span>
+            <button
+              type="button"
+              className="nav-section-add-btn"
+              title="Thêm / Quản lý chi nhánh"
+              aria-label="Thêm hoặc quản lý chi nhánh"
+              onClick={() => {
+                setExpenseSettingsConfig({
+                  tab: "branches",
+                  type: activeExpenseMode,
+                  branch: activeBranch?.name ?? "Nha Trang",
+                  month: currentMonthIso(),
+                });
+                setExpenseSettingsOpen(true);
+              }}
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+          <nav className="nav-list">
+            {expenseOptions.branches.map((br) => {
+              const current = activeView === "expenses" && activeBranch?.id === br.id;
+              const pendingCount = pendingByBranch.get(br.name) ?? 0;
+
+              return (
+                <button
+                  key={br.id}
+                  type="button"
+                  className="nav-item"
+                  aria-current={current ? "page" : undefined}
+                  onClick={() => {
+                    setActiveBranchId(br.id);
+                    setActiveView("expenses");
+                    setInspectedExpenseId(null);
+                  }}
+                >
+                  <span className="nav-item-left">
+                    <Store size={16} strokeWidth={1.85} />
+                    <span>{br.name}</span>
+                  </span>
+                  {pendingCount > 0 ? <span className="nav-badge">{pendingCount}</span> : null}
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
         <div className="sidebar-footer">
           <div className="sidebar-actions">
-            <SpecularButton onClick={() => setLibraryOpen(true)}>
-              <Palette size={14} />
-              <span>Mẫu &amp; Màu</span>
-            </SpecularButton>
             <SpecularButton onClick={() => setImportOpen(true)}>
               <FileUp size={14} />
               <span>Nhập CSV</span>
@@ -354,8 +574,20 @@ export function App() {
       <main className="main-pane">
         <header className="main-header" data-tauri-drag-region>
           <div data-tauri-drag-region>
-            <h1 className="page-title">{activeViewMeta.label}</h1>
-            <p className="page-subtitle">{activeViewMeta.subtitle}</p>
+            <h1 className="page-title">
+              {activeView === "expenses" && activeBranch
+                ? `Chi phí · ${activeBranch.name}`
+                : activeViewMeta.label}
+            </h1>
+            <p className="page-subtitle">
+              {activeView === "expenses" && activeBranch
+                ? activeExpenseMode === "monthly"
+                  ? "Chi phí vận hành định kỳ hàng tháng & quyết toán hoàn ứng"
+                  : activeBranch.setupCompleted
+                    ? "Hồ sơ đầu tư mở chi nhánh (đã chốt lưu trữ)"
+                    : "Chi phí đầu tư & setup mở chi nhánh (tách biệt chi phí hàng tháng)"
+                : activeViewMeta.subtitle}
+            </p>
           </div>
           <div className="main-header-actions">
             <SpecularButton onClick={() => setExportOpen(true)}>
@@ -410,8 +642,9 @@ export function App() {
               }}
               onOpenCreateOrder={() => setCreateOrderOpen(true)}
               onOpenImportCsv={() => setImportOpen(true)}
+              onOpenLibrary={() => setLibraryOpen(true)}
             />
-          ) : (
+          ) : activeView === "receiving" ? (
             <ReceivingView
               entries={receiving}
               onOpenNewReceive={() => {
@@ -422,6 +655,64 @@ export function App() {
               onRefresh={refreshAll}
               onToast={pushToast}
             />
+          ) : activeBranch ? (
+            <ExpensesView
+              branch={activeBranch}
+              mode={activeExpenseMode}
+              onModeChange={(next) =>
+                setBranchModeMap((prev) => ({ ...prev, [activeBranch.id]: next }))
+              }
+              onToggleSetupCompleted={handleToggleSetupCompleted}
+              expenses={expenses}
+              options={expenseOptions}
+              selectedExpenseId={inspectedExpenseId}
+              searchInputRef={expensesSearchRef}
+              onSelectExpense={(exp) => setInspectedExpenseId(exp.id)}
+              onOpenCreate={(defaults) => {
+                setExpenseModalDefaults(defaults);
+                setEditingExpense(null);
+                setExpenseModalOpen(true);
+              }}
+              onEditExpense={(exp) => {
+                setEditingExpense(exp);
+                setExpenseModalOpen(false);
+              }}
+              onDuplicateExpense={handleDuplicateExpense}
+              onOpenRecurring={(defaults) => {
+                setRecurringDefaults(defaults);
+                setRecurringOpen(true);
+              }}
+              onOpenSettings={(defaults) => {
+                setExpenseSettingsConfig({
+                  tab: defaults.tab ?? "budgets",
+                  type: defaults.type,
+                  branch: defaults.branch,
+                  month: defaults.month,
+                });
+                setExpenseSettingsOpen(true);
+              }}
+              onFilterSnapshotChange={handleFilterSnapshotChange}
+              onRefresh={refreshAll}
+              onToast={pushToast}
+            />
+          ) : (
+            <div className="glass-panel empty-state">
+              <p style={{ margin: 0, fontWeight: 600 }}>Chưa có chi nhánh nào</p>
+              <SpecularButton
+                variant="primary"
+                onClick={() => {
+                  setExpenseSettingsConfig({
+                    tab: "branches",
+                    type: "monthly",
+                    branch: "Nha Trang",
+                    month: currentMonthIso(),
+                  });
+                  setExpenseSettingsOpen(true);
+                }}
+              >
+                + Thêm chi nhánh
+              </SpecularButton>
+            </div>
           )}
         </div>
       </main>
@@ -484,10 +775,65 @@ export function App() {
 
       <ExportModal
         open={exportOpen}
+        defaultDomain={activeView === "expenses" ? "expenses" : "factory"}
+        filteredExpenseIds={filteredExpenseSnapshot.ids}
+        expenseScopeLabel={filteredExpenseSnapshot.label}
+        totalExpensesCount={expenses.length}
         onClose={() => setExportOpen(false)}
         onExported={(savedPath) =>
           pushToast(`Đã xuất file: ${savedPath.split("/").pop()}`, savedPath)
         }
+      />
+
+      {/* Expenses Drawer & Modals */}
+      <ExpenseInspectorDrawer
+        expense={inspectedExpense}
+        onClose={() => setInspectedExpenseId(null)}
+        onEdit={(exp) => {
+          setEditingExpense(exp);
+          setExpenseModalOpen(false);
+        }}
+        onDuplicate={handleDuplicateExpense}
+        onRefresh={refreshAll}
+        onToast={pushToast}
+      />
+
+      <ExpenseModal
+        open={expenseModalOpen}
+        editingExpense={editingExpense}
+        options={expenseOptions}
+        defaultType={expenseModalDefaults.type}
+        defaultBranch={expenseModalDefaults.branch}
+        defaultMonth={expenseModalDefaults.month}
+        onClose={() => {
+          setExpenseModalOpen(false);
+          setEditingExpense(null);
+        }}
+        onSaved={refreshAll}
+        onToast={pushToast}
+      />
+
+      <RecurringExpensesModal
+        open={recurringOpen}
+        branch={recurringDefaults.branch || activeBranch?.name || "Nha Trang"}
+        options={expenseOptions}
+        expenses={expenses}
+        defaultMonth={recurringDefaults.month}
+        onClose={() => setRecurringOpen(false)}
+        onChanged={refreshAll}
+        onToast={pushToast}
+      />
+
+      <ExpenseSettingsModal
+        open={expenseSettingsOpen}
+        options={expenseOptions}
+        initialTab={expenseSettingsConfig.tab}
+        defaultType={expenseSettingsConfig.type}
+        defaultBranch={expenseSettingsConfig.branch}
+        defaultMonth={expenseSettingsConfig.month}
+        onClose={() => setExpenseSettingsOpen(false)}
+        onChanged={refreshAll}
+        onToast={pushToast}
       />
 
       <LibraryModal

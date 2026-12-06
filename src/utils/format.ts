@@ -177,3 +177,82 @@ export function colorSwatchHex(
   if (remembered) return remembered;
   return COLOR_SWATCHES[key] ?? "#9ca3af";
 }
+
+export function currentMonthIso(): string {
+  return todayIso().slice(0, 7);
+}
+
+export function prevMonthIso(ym: string): string {
+  const parts = ym.split("-");
+  if (parts.length !== 2) return ym;
+  const year = Number.parseInt(parts[0], 10);
+  const month = Number.parseInt(parts[1], 10);
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return ym;
+  if (month === 1) return `${year - 1}-12`;
+  return `${year}-${String(month - 1).padStart(2, "0")}`;
+}
+
+export function formatMonthVn(ym: string): string {
+  if (!ym || ym === "all") return "Mọi tháng";
+  if (ym === "default") return "Mặc định hàng tháng";
+  const parts = ym.split("-");
+  if (parts.length === 2) {
+    return `Tháng ${Number.parseInt(parts[1], 10)}/${parts[0]}`;
+  }
+  return ym;
+}
+
+export function expenseTypeLabel(t: string): string {
+  return t === "setup" ? "Mở chi nhánh" : t === "monthly" ? "Hàng tháng" : t;
+}
+
+export function expenseMethodLabel(m: string): string {
+  switch (m) {
+    case "cash":
+      return "Tiền mặt";
+    case "card":
+      return "Thẻ";
+    default:
+      return "Chuyển khoản";
+  }
+}
+
+export function reimbursementLabel(s: string): string {
+  switch (s) {
+    case "pending":
+      return "Chờ hoàn ứng";
+    case "reimbursed":
+      return "Đã hoàn ứng";
+    default:
+      return "Quỹ shop";
+  }
+}
+
+export function reimbursementShortLabel(s: string): string {
+  switch (s) {
+    case "pending":
+      return "Chờ hoàn";
+    case "reimbursed":
+      return "Đã hoàn";
+    default:
+      return "Quỹ shop";
+  }
+}
+
+export function reimbursementBadgeClass(s: string): string {
+  switch (s) {
+    case "pending":
+      return "badge badge-amber";
+    case "reimbursed":
+      return "badge badge-green";
+    default:
+      return "badge badge-slate";
+  }
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}

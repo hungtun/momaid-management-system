@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Palette, Plus, Tag, Trash2, X } from "lucide-react";
+import { Check, Palette, Plus, Settings2, Tag, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto } from "../../types";
 import { LiquidSegmented, SpecularButton } from "../../components/LiquidPrimitives";
@@ -128,13 +128,16 @@ export function LibraryModal({
         className="glass-modal modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Thư viện Mẫu & Bảng màu"
+        aria-label="Thiết lập Đặt hàng: Mẫu & Bảng màu"
       >
         <div className="modal-header">
           <div>
-            <h2 style={{ margin: 0, fontSize: "17px" }}>Thư viện Mẫu &amp; Bảng màu</h2>
+            <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Settings2 size={17} />
+              <span>Thiết lập Đặt hàng</span>
+            </h2>
             <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Lưu sẵn vào SQLite để chọn nhanh khi lên đơn mới
+              Quản lý bảng màu RGB &amp; danh sách mẫu sản phẩm lưu offline
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>

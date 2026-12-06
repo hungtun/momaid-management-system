@@ -1,7 +1,7 @@
-import { ClipboardList, PackageCheck } from "lucide-react";
+import { ClipboardList, PackageCheck, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-export type ViewId = "orders" | "receiving";
+export type ViewId = "orders" | "receiving" | "expenses";
 
 export interface AppViewDef {
   id: ViewId;
@@ -24,3 +24,14 @@ export const FACTORY_ORDER_VIEWS: AppViewDef[] = [
     icon: PackageCheck,
   },
 ];
+
+export const FINANCE_VIEWS: AppViewDef[] = [
+  {
+    id: "expenses",
+    label: "Chi phí",
+    subtitle: "Chi phí mở cửa hàng chi nhánh, vận hành hàng tháng & hoàn ứng",
+    icon: Wallet,
+  },
+];
+
+export const ALL_VIEWS: AppViewDef[] = [...FACTORY_ORDER_VIEWS, ...FINANCE_VIEWS];

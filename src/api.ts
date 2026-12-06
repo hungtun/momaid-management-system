@@ -5,19 +5,37 @@ import type {
   CatalogOptionsDto,
   CatalogSummaryDto,
   CreateBatchOrderInput,
+  CreateExpenseInput,
   DashboardStatsDto,
+  ExpenseBranchDto,
+  ExpenseBudgetDto,
+  ExpenseCategoryDto,
+  ExpenseDto,
+  ExpenseOptionsDto,
+  ExpensePayerDto,
+  ExportExpensesRequest,
   ExportRequest,
+  GenerateRecurringResultDto,
   ImportPreviewDto,
   ImportResultDto,
+  InstallOutcome,
   OrderLotDto,
   PatchLotStatusInput,
+  ReceiptInfoDto,
   ReceivingEntryDto,
+  RecurringExpenseDto,
+  ReimbursementStatus,
   SavedColorDto,
   SavedModelDto,
-  InstallOutcome,
   UpdateCheckResultDto,
+  UpdateExpenseInput,
   UpdateLotInput,
   UpdateReceivingInput,
+  UpsertBranchInput,
+  UpsertExpenseBudgetInput,
+  UpsertExpenseCategoryInput,
+  UpsertExpensePayerInput,
+  UpsertRecurringExpenseInput,
   UpsertSavedColorInput,
   UpsertSavedModelInput,
 } from "./types";
@@ -88,4 +106,59 @@ export const api = {
     invoke<InstallOutcome>("install_update", { url, totalBytes }),
   openExternalUrl: (url: string) =>
     invoke<void>("open_external_url", { url }),
+
+  /* Expenses Module */
+  listExpenses: () => invoke<ExpenseDto[]>("list_expenses"),
+  getExpenseOptions: () => invoke<ExpenseOptionsDto>("get_expense_options"),
+  createExpense: (input: CreateExpenseInput) =>
+    invoke<number>("create_expense", { input }),
+  updateExpense: (input: UpdateExpenseInput) =>
+    invoke<void>("update_expense", { input }),
+  deleteExpense: (id: number) => invoke<void>("delete_expense", { id }),
+  duplicateExpense: (id: number) => invoke<number>("duplicate_expense", { id }),
+  setExpenseReimbursement: (id: number, status: ReimbursementStatus) =>
+    invoke<void>("set_expense_reimbursement", { id, status }),
+  reimbursePayerBatch: (params: {
+    payer: string;
+    expenseType?: string | null;
+    branch?: string | null;
+    billingMonth?: string | null;
+  }) => invoke<number>("reimburse_payer_batch", params),
+  upsertExpenseBranch: (input: UpsertBranchInput) =>
+    invoke<ExpenseBranchDto>("upsert_expense_branch", { input }),
+  deleteExpenseBranch: (id: number) =>
+    invoke<void>("delete_expense_branch", { id }),
+  setBranchSetupCompleted: (id: number, completed: boolean) =>
+    invoke<ExpenseBranchDto>("set_branch_setup_completed", { id, completed }),
+  upsertExpenseCategory: (input: UpsertExpenseCategoryInput) =>
+    invoke<ExpenseCategoryDto>("upsert_expense_category", { input }),
+  deleteExpenseCategory: (id: number) =>
+    invoke<void>("delete_expense_category", { id }),
+  upsertExpensePayer: (input: UpsertExpensePayerInput) =>
+    invoke<ExpensePayerDto>("upsert_expense_payer", { input }),
+  deleteExpensePayer: (id: number) =>
+    invoke<void>("delete_expense_payer", { id }),
+  upsertExpenseBudget: (input: UpsertExpenseBudgetInput) =>
+    invoke<ExpenseBudgetDto>("upsert_expense_budget", { input }),
+  deleteExpenseBudget: (id: number) =>
+    invoke<void>("delete_expense_budget", { id }),
+  upsertRecurringExpense: (input: UpsertRecurringExpenseInput) =>
+    invoke<RecurringExpenseDto>("upsert_recurring_expense", { input }),
+  deleteRecurringExpense: (id: number) =>
+    invoke<void>("delete_recurring_expense", { id }),
+  generateRecurringExpenses: (billingMonth: string, branch: string | null) =>
+    invoke<GenerateRecurringResultDto>("generate_recurring_expenses", {
+      billingMonth,
+      branch,
+    }),
+  saveExpenseReceipt: (sourcePath: string) =>
+    invoke<ReceiptInfoDto>("save_expense_receipt", { sourcePath }),
+  readExpenseReceipt: (fileName: string, originalName: string) =>
+    invoke<ReceiptInfoDto>("read_expense_receipt", { fileName, originalName }),
+  deleteOrphanReceipt: (fileName: string) =>
+    invoke<void>("delete_orphan_receipt", { fileName }),
+  openExpenseReceipt: (fileName: string) =>
+    invoke<void>("open_expense_receipt", { fileName }),
+  exportExpensesData: (req: ExportExpensesRequest) =>
+    invoke<string>("export_expenses_data", { req }),
 };

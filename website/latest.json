@@ -1,18 +1,18 @@
 {
-  "version": "0.1.9",
-  "tag_name": "v0.1.9",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.1.9",
-  "notes": "- Đồng bộ toàn bộ 8 dropdown sang giao diện Apple Liquid Glass (không còn dùng menu <select> mặc định của macOS), hỗ trợ tốt cả theme Sáng & Tối cùng điều hướng bàn phím.\n- Sắp xếp lại thanh công cụ Đơn đặt xưởng thành 2 tầng gọn gàng: tìm kiếm + tab trạng thái ở hàng trên; bộ lọc mẫu, thanh toán & sắp xếp căn thẳng hàng dưới.",
+  "version": "0.2.0",
+  "tag_name": "v0.2.0",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.2.0",
+  "notes": "- Thêm quản lý Chi phí tách bạch riêng từng chi nhánh ngay trên sidebar (tạo sẵn Nha Trang & Phú Quý, hỗ trợ thêm/đổi tên chi nhánh).\n- Tách riêng sổ Chi phí hàng tháng và Mở chi nhánh (1 lần), kèm nút Chốt hoàn tất mở CN để lưu trữ gọn sau khi khai trương ổn định; khóa ngữ cảnh chi nhánh/loại khi nhập mới để tránh nhầm lẫn.\n- Theo dõi hoàn ứng theo Người chi (Quỹ shop / Chờ hoàn ứng / Đã hoàn ứng, hỗ trợ hoàn gộp 1 chạm), thanh phân bổ theo hạng mục màu RGB, ngân sách dự toán và xuất Excel 3 sheet / CSV.\n- Hỗ trợ Mẫu chi phí cố định hàng tháng (sinh nhanh 1 chạm) và đính kèm ảnh/PDF hóa đơn offline (xem preview phóng to & mở Finder).\n- Tối giản form nhập liệu, chuyển Mẫu & Màu vào nút Thiết lập của tab Đặt hàng, đồng bộ toàn bộ nút phụ sang Apple Liquid Glass (.btn-ghost).",
   "assets": [
     {
-      "name": "Momaid_0.1.9_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.9/Momaid_0.1.9_aarch64.dmg",
-      "size": 4766808
+      "name": "Momaid_0.2.0_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.2.0/Momaid_0.2.0_aarch64.dmg",
+      "size": 4942325
     },
     {
-      "name": "Momaid_0.1.9_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.1.9/Momaid_0.1.9_aarch64.zip",
-      "size": 4683335
+      "name": "Momaid_0.2.0_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.2.0/Momaid_0.2.0_aarch64.zip",
+      "size": 4855766
     }
   ]
 }

@@ -283,3 +283,192 @@ export type InstallOutcome =
   | "restarting"
   | "installer_launched"
   | "opened_manually";
+
+/* ======================== Expenses Module ======================== */
+
+export type ExpenseType = "setup" | "monthly";
+export type ExpensePaymentMethod = "bank" | "cash" | "card";
+export type ReimbursementStatus = "fund" | "pending" | "reimbursed";
+
+export interface ExpenseDto {
+  id: number;
+  expenseType: ExpenseType;
+  branch: string;
+  expenseDate: string;
+  billingMonth: string;
+  category: string;
+  categoryColor: string;
+  title: string;
+  payer: string;
+  paymentMethod: ExpensePaymentMethod;
+  reimbursementStatus: ReimbursementStatus;
+  reimbursedAt: string;
+  amount: number;
+  vendor: string;
+  notes: string;
+  receiptFile: string;
+  receiptName: string;
+  recurringTemplateId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateExpenseInput {
+  expenseType: ExpenseType;
+  branch: string;
+  expenseDate: string;
+  billingMonth?: string | null;
+  category: string;
+  title: string;
+  payer: string;
+  paymentMethod: ExpensePaymentMethod;
+  reimbursementStatus: ReimbursementStatus;
+  amount: number;
+  vendor: string;
+  notes: string;
+  receiptFile: string;
+  receiptName: string;
+  recurringTemplateId?: number | null;
+}
+
+export interface UpdateExpenseInput {
+  id: number;
+  expenseType: ExpenseType;
+  branch: string;
+  expenseDate: string;
+  billingMonth?: string | null;
+  category: string;
+  title: string;
+  payer: string;
+  paymentMethod: ExpensePaymentMethod;
+  reimbursementStatus: ReimbursementStatus;
+  amount: number;
+  vendor: string;
+  notes: string;
+  receiptFile: string;
+  receiptName: string;
+}
+
+export interface ExpenseBranchDto {
+  id: number;
+  name: string;
+  sortOrder: number;
+  setupCompleted: boolean;
+  createdAt: string;
+}
+
+export interface UpsertBranchInput {
+  id?: number | null;
+  name: string;
+}
+
+export interface ExpenseCategoryDto {
+  id: number;
+  expenseType: ExpenseType;
+  name: string;
+  colorHex: string;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface UpsertExpenseCategoryInput {
+  id?: number | null;
+  expenseType: ExpenseType;
+  name: string;
+  colorHex: string;
+}
+
+export interface ExpensePayerDto {
+  id: number;
+  name: string;
+  isFund: boolean;
+  updatedAt: string;
+}
+
+export interface UpsertExpensePayerInput {
+  id?: number | null;
+  name: string;
+  isFund: boolean;
+}
+
+export interface ExpenseBudgetDto {
+  id: number;
+  expenseType: ExpenseType;
+  branch: string;
+  periodKey: string;
+  category: string;
+  budgetAmount: number;
+  updatedAt: string;
+}
+
+export interface UpsertExpenseBudgetInput {
+  expenseType: ExpenseType;
+  branch: string;
+  periodKey: string;
+  category: string;
+  budgetAmount: number;
+}
+
+export interface RecurringExpenseDto {
+  id: number;
+  branch: string;
+  category: string;
+  categoryColor: string;
+  title: string;
+  payer: string;
+  paymentMethod: ExpensePaymentMethod;
+  reimbursementStatus: ReimbursementStatus;
+  amount: number;
+  dayOfMonth: number;
+  vendor: string;
+  notes: string;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export interface UpsertRecurringExpenseInput {
+  id?: number | null;
+  branch: string;
+  category: string;
+  title: string;
+  payer: string;
+  paymentMethod: ExpensePaymentMethod;
+  reimbursementStatus: ReimbursementStatus;
+  amount: number;
+  dayOfMonth: number;
+  vendor: string;
+  notes: string;
+  isActive: boolean;
+}
+
+export interface GenerateRecurringResultDto {
+  createdCount: number;
+  skippedCount: number;
+  createdIds: number[];
+}
+
+export interface ExpenseOptionsDto {
+  branches: ExpenseBranchDto[];
+  categories: ExpenseCategoryDto[];
+  payers: ExpensePayerDto[];
+  budgets: ExpenseBudgetDto[];
+  recurringTemplates: RecurringExpenseDto[];
+  months: string[];
+}
+
+export interface ReceiptInfoDto {
+  fileName: string;
+  originalName: string;
+  fullPath: string;
+  exists: boolean;
+  sizeBytes: number;
+  mimeType: string;
+  previewDataUrl: string | null;
+}
+
+export interface ExportExpensesRequest {
+  format: "xlsx" | "csv";
+  outputPath: string;
+  expenseIds?: number[];
+  scopeLabel?: string;
+}

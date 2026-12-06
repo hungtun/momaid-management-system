@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUpDown, PackagePlus, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, PackagePlus, Plus, Search, Settings2, SlidersHorizontal, X } from "lucide-react";
 import type { DashboardStatsDto, OrderLotDto } from "../../types";
 import {
   LiquidSegmented,
@@ -59,6 +59,7 @@ interface OrdersViewProps {
   onQuickReceive: (lot: OrderLotDto) => void;
   onOpenCreateOrder: () => void;
   onOpenImportCsv: () => void;
+  onOpenLibrary: () => void;
 }
 
 export function OrdersView({
@@ -74,6 +75,7 @@ export function OrdersView({
   onQuickReceive,
   onOpenCreateOrder,
   onOpenImportCsv,
+  onOpenLibrary,
 }: OrdersViewProps) {
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
   const [paymentFilter, setPaymentFilter] = useState<string>("all");
@@ -285,6 +287,10 @@ export function OrdersView({
           </div>
 
           <div className="toolbar-right">
+            <SpecularButton onClick={onOpenLibrary}>
+              <Settings2 size={14} />
+              <span>Thiết lập</span>
+            </SpecularButton>
             <SpecularButton variant="primary" onClick={onOpenCreateOrder}>
               <Plus size={15} strokeWidth={2.2} />
               <span>Tạo đơn đặt</span>
