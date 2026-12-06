@@ -123,6 +123,8 @@ export const localApi = {
     invoke<InstallOutcome>("install_update", { url, totalBytes }),
   openExternalUrl: (url: string) =>
     invoke<void>("open_external_url", { url }),
+  sendNativeNotification: (title: string, body: string) =>
+    invoke<void>("send_native_notification", { title, body }),
 
   /* Expenses Module */
   listExpenses: () => invoke<ExpenseDto[]>("list_expenses"),

@@ -20,8 +20,8 @@ use factory_orders::commands::{
     export_factory_payload, fix_duplicate_size, get_catalog_options, get_catalog_summary,
     get_dashboard_stats, get_next_order_code, import_csv_files, list_anomalies, list_order_lots,
     list_receiving_entries, list_saved_colors, list_saved_models, parse_csv_files_snapshot,
-    patch_lot_status, preview_csv_files, resolve_anomaly, reveal_in_finder, update_order_lot,
-    update_receiving_entry, upsert_saved_color, upsert_saved_model, DbState,
+    patch_lot_status, preview_csv_files, resolve_anomaly, reveal_in_finder, send_native_notification,
+    update_order_lot, update_receiving_entry, upsert_saved_color, upsert_saved_model, DbState,
 };
 use std::sync::Mutex;
 use tauri::Manager;
@@ -84,6 +84,7 @@ pub fn run() {
             list_saved_models,
             upsert_saved_model,
             delete_saved_model,
+            send_native_notification,
             list_expenses,
             get_expense_options,
             create_expense,

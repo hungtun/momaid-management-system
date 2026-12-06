@@ -14,7 +14,6 @@ import {
   Repeat,
   RotateCcw,
   Search,
-  Settings2,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -943,19 +942,6 @@ export function ExpensesView({
             >
               <BarChart3 size={14} />
               <span>Thống kê</span>
-            </SpecularButton>
-
-            <SpecularButton
-              onClick={() =>
-                onOpenSettings({
-                  type: mode,
-                  branch: branch.name,
-                  month: selectedMonth,
-                })
-              }
-            >
-              <Settings2 size={14} />
-              <span>Thiết lập</span>
             </SpecularButton>
 
             {!isSetupArchived ? (

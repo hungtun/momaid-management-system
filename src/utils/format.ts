@@ -69,6 +69,90 @@ export function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+function parseIsoUtcDay(iso: string): number | null {
+  const parts = iso.trim().split("-");
+  if (parts.length !== 3) return null;
+  const y = Number.parseInt(parts[0], 10);
+  const m = Number.parseInt(parts[1], 10);
+  const d = Number.parseInt(parts[2], 10);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Whole day difference (toIso - fromIso); positive means toIso is in the future. */
+export function diffDaysIso(fromIso: string, toIso: string): number | null {
+  const a = parseIsoUtcDay(fromIso);
+  const b = parseIsoUtcDay(toIso);
+  if (a === null || b === null) return null;
+  return Math.round((b - a) / 86_400_000);
+}
+
+export function formatTimeHmLocal(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export type DueDateStatusKind = "overdue" | "today" | "soon" | "upcoming" | "completed";
+
+export function dueDateStatus(
+  lot: Pick<OrderLotDto, "dueDate" | "isDone" | "totalRemaining" | "hasSizeImbalance">,
+  remindBeforeDays = 1,
+  today = todayIso(),
+): {
+  kind: DueDateStatusKind;
+  daysDiff: number;
+  label: string;
+  badgeClass: string;
+} | null {
+  const due = lot.dueDate.trim();
+  if (!due) return null;
+  const diff = diffDaysIso(today, due);
+  if (diff === null) return null;
+
+  const finished = lot.isDone || (lot.totalRemaining <= 0 && !lot.hasSizeImbalance);
+  if (finished) {
+    return {
+      kind: "completed",
+      daysDiff: diff,
+      label: "Đã xong",
+      badgeClass: "badge badge-slate",
+    };
+  }
+  if (diff < 0) {
+    return {
+      kind: "overdue",
+      daysDiff: diff,
+      label: `Trễ ${Math.abs(diff)} ngày`,
+      badgeClass: "badge badge-red",
+    };
+  }
+  if (diff === 0) {
+    return {
+      kind: "today",
+      daysDiff: 0,
+      label: "Hẹn hôm nay",
+      badgeClass: "badge badge-amber",
+    };
+  }
+  if (diff <= remindBeforeDays) {
+    return {
+      kind: "soon",
+      daysDiff: diff,
+      label: `Còn ${diff} ngày`,
+      badgeClass: "badge badge-amber",
+    };
+  }
+  return {
+    kind: "upcoming",
+    daysDiff: diff,
+    label: `Còn ${diff} ngày`,
+    badgeClass: "badge badge-slate",
+  };
+}
+
 export function paymentLabel(status: PaymentStatus | string): string {
   switch (status) {
     case "paid":
@@ -248,6 +332,17 @@ export function reimbursementBadgeClass(s: string): string {
     default:
       return "badge badge-slate";
   }
+}
+
+export function nextMmOrderCode(codes: Iterable<string>): string {
+  let maxNum = 0;
+  for (const raw of codes) {
+    const m = raw.trim().match(/^mm\s*(\d+)$/i);
+    if (!m) continue;
+    const n = Number.parseInt(m[1], 10);
+    if (Number.isFinite(n) && n > maxNum) maxNum = n;
+  }
+  return `mm${maxNum + 1}`;
 }
 
 export function formatFileSize(bytes: number): string {

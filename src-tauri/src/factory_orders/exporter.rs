@@ -41,6 +41,7 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
         let mut wtr = csv::Writer::from_writer(&mut buf);
         wtr.write_record([
             "Ngày đặt",
+            "Ngày hẹn trả",
             "Mã đặt",
             "Mẫu",
             "Màu",
@@ -61,6 +62,11 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
 
         for lot in lots {
             let date_vn = format_date_vn(&lot.order_date);
+            let due_vn = if lot.due_date.is_empty() {
+                String::new()
+            } else {
+                format_date_vn(&lot.due_date)
+            };
             let st = status_label(lot);
             let pay = payment_label(&lot.payment_status);
             let unit_price_s = lot.unit_price.to_string();
@@ -72,6 +78,7 @@ pub fn export_orders_csv(path: &Path, lots: &[OrderLotDto]) -> AppResult<()> {
             for (idx, sz) in lot.sizes.iter().enumerate() {
                 wtr.write_record([
                     if idx == 0 { date_vn.as_str() } else { "" },
+                    if idx == 0 { due_vn.as_str() } else { "" },
                     lot.order_code.as_str(),
                     lot.model_code.as_str(),
                     lot.color.as_str(),
@@ -168,6 +175,7 @@ pub fn export_workbook_xlsx(
 
         let headers = [
             "Ngày đặt",
+            "Ngày hẹn trả",
             "Mã đặt",
             "Mẫu",
             "Màu",
@@ -193,16 +201,22 @@ pub fn export_workbook_xlsx(
         let mut row: u32 = 1;
         for lot in lots {
             let date_vn = format_date_vn(&lot.order_date);
+            let due_vn = if lot.due_date.is_empty() {
+                String::new()
+            } else {
+                format_date_vn(&lot.due_date)
+            };
             let st = status_label(lot);
             let pay = payment_label(&lot.payment_status);
             for (idx, sz) in lot.sizes.iter().enumerate() {
                 ws.write_string(row, 0, if idx == 0 { &date_vn } else { "" })?;
-                ws.write_string(row, 1, &lot.order_code)?;
-                ws.write_string(row, 2, &lot.model_code)?;
-                ws.write_string(row, 3, &lot.color)?;
-                ws.write_string(row, 4, &sz.size)?;
-                ws.write_number_with_format(row, 5, sz.qty_ordered as f64, &num_fmt)?;
-                ws.write_number_with_format(row, 6, sz.qty_received as f64, &num_fmt)?;
+                ws.write_string(row, 1, if idx == 0 { &due_vn } else { "" })?;
+                ws.write_string(row, 2, &lot.order_code)?;
+                ws.write_string(row, 3, &lot.model_code)?;
+                ws.write_string(row, 4, &lot.color)?;
+                ws.write_string(row, 5, &sz.size)?;
+                ws.write_number_with_format(row, 6, sz.qty_ordered as f64, &num_fmt)?;
+                ws.write_number_with_format(row, 7, sz.qty_received as f64, &num_fmt)?;
                 let rem_fmt = if sz.qty_remaining > 0 {
                     &short_fmt
                 } else if sz.qty_remaining < 0 {
@@ -210,35 +224,35 @@ pub fn export_workbook_xlsx(
                 } else {
                     &ok_fmt
                 };
-                ws.write_number_with_format(row, 7, sz.qty_remaining as f64, rem_fmt)?;
-                ws.write_string(row, 8, if idx == 0 { st } else { "" })?;
-                ws.write_string(row, 9, if idx == 0 { pay } else { "" })?;
+                ws.write_number_with_format(row, 8, sz.qty_remaining as f64, rem_fmt)?;
+                ws.write_string(row, 9, if idx == 0 { st } else { "" })?;
+                ws.write_string(row, 10, if idx == 0 { pay } else { "" })?;
                 if idx == 0 {
-                    ws.write_number_with_format(row, 10, lot.unit_price as f64, &vnd_fmt)?;
-                    ws.write_number_with_format(row, 11, lot.subtotal_amount as f64, &vnd_fmt)?;
-                    ws.write_number_with_format(row, 12, lot.vat_amount as f64, &vnd_fmt)?;
-                    ws.write_number_with_format(row, 13, lot.total_amount as f64, &vnd_fmt)?;
-                    ws.write_number_with_format(row, 14, lot.paid_amount as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 11, lot.unit_price as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 12, lot.subtotal_amount as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 13, lot.vat_amount as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 14, lot.total_amount as f64, &vnd_fmt)?;
+                    ws.write_number_with_format(row, 15, lot.paid_amount as f64, &vnd_fmt)?;
                     let rem_money_fmt = if lot.remaining_amount > 0 {
                         &debt_fmt
                     } else {
                         &paid_ok_fmt
                     };
-                    ws.write_number_with_format(row, 15, lot.remaining_amount as f64, rem_money_fmt)?;
+                    ws.write_number_with_format(row, 16, lot.remaining_amount as f64, rem_money_fmt)?;
                 } else {
-                    ws.write_string(row, 10, "")?;
                     ws.write_string(row, 11, "")?;
                     ws.write_string(row, 12, "")?;
                     ws.write_string(row, 13, "")?;
                     ws.write_string(row, 14, "")?;
                     ws.write_string(row, 15, "")?;
+                    ws.write_string(row, 16, "")?;
                 }
-                ws.write_string(row, 16, if idx == 0 { &lot.notes } else { "" })?;
+                ws.write_string(row, 17, if idx == 0 { &lot.notes } else { "" })?;
                 row += 1;
             }
         }
         if row > 1 {
-            ws.autofilter(0, 0, row - 1, 16)?;
+            ws.autofilter(0, 0, row - 1, 17)?;
         }
         ws.autofit();
     }

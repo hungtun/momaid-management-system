@@ -19,6 +19,17 @@ fn norm_color_hex(raw: &str) -> String {
     }
 }
 
+fn norm_optional_date(raw: &str) -> AppResult<String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Ok(String::new());
+    }
+    chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d").map_err(|_| {
+        AppError::Validation("Ngày hẹn trả không đúng định dạng YYYY-MM-DD.".to_string())
+    })?;
+    Ok(t.to_string())
+}
+
 fn calc_vat(subtotal: i64, vat_rate: i64) -> (i64, i64) {
     let sub = subtotal.max(0);
     let rate = vat_rate.clamp(0, 100);
@@ -349,7 +360,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
 
     // 3. Load lots
     let mut stmt = conn.prepare(
-        "SELECT id, order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, updated_at
+        "SELECT id, order_code, order_date, due_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, updated_at
          FROM order_lots
          ORDER BY order_date DESC, id DESC",
     )?;
@@ -361,15 +372,16 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             row.get::<_, String>(3)?,
             row.get::<_, String>(4)?,
             row.get::<_, String>(5)?,
-            row.get::<_, i64>(6)? != 0,
-            row.get::<_, String>(7)?,
-            row.get::<_, i64>(8)?,
+            row.get::<_, String>(6)?,
+            row.get::<_, i64>(7)? != 0,
+            row.get::<_, String>(8)?,
             row.get::<_, i64>(9)?,
             row.get::<_, i64>(10)?,
             row.get::<_, i64>(11)?,
             row.get::<_, i64>(12)?,
-            row.get::<_, String>(13)?,
+            row.get::<_, i64>(13)?,
             row.get::<_, String>(14)?,
+            row.get::<_, String>(15)?,
         ))
     })?;
 
@@ -379,6 +391,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             id,
             order_code,
             order_date,
+            due_date,
             model_code,
             color,
             color_hex,
@@ -433,6 +446,7 @@ pub fn list_order_lots(conn: &Connection) -> AppResult<Vec<OrderLotDto>> {
             id,
             order_code,
             order_date,
+            due_date,
             model_code,
             color,
             color_hex,
@@ -635,6 +649,7 @@ pub fn create_batch_order(
     }
 
     let ts = now_iso();
+    let batch_due = norm_optional_date(&input.due_date)?;
     let tx = conn.transaction()?;
     let mut created_ids = Vec::new();
 
@@ -642,6 +657,11 @@ pub fn create_batch_order(
         let model_code = norm_model(&item.model_code);
         let color = item.color.trim().to_string();
         let color_hex = norm_color_hex(&item.color_hex);
+        let due_date = if item.due_date.trim().is_empty() {
+            batch_due.clone()
+        } else {
+            norm_optional_date(&item.due_date)?
+        };
         if model_code.is_empty() || color.is_empty() {
             return Err(AppError::Validation(
                 "Mẫu và màu không được để trống.".to_string(),
@@ -701,11 +721,12 @@ pub fn create_batch_order(
         };
 
         tx.execute(
-            "INSERT INTO order_lots (order_code, order_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            "INSERT INTO order_lots (order_code, order_date, due_date, model_code, color, color_hex, is_done, payment_status, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 order_code,
                 order_date,
+                due_date,
                 model_code,
                 color,
                 color_hex,
@@ -749,6 +770,7 @@ pub fn create_batch_order(
 pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResult<()> {
     let order_code = input.order_code.trim().to_string();
     let order_date = input.order_date.trim().to_string();
+    let due_date = norm_optional_date(&input.due_date)?;
     let model_code = norm_model(&input.model_code);
     let color = input.color.trim().to_string();
     let color_hex = norm_color_hex(&input.color_hex);
@@ -783,11 +805,12 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
     let updated = tx.execute(
         "UPDATE order_lots
-         SET order_code = ?1, order_date = ?2, model_code = ?3, color = ?4, color_hex = ?5, is_done = ?6, payment_status = ?7, unit_price = ?8, subtotal_amount = ?9, vat_rate = ?10, total_amount = ?11, paid_amount = ?12, notes = ?13, updated_at = ?14
-         WHERE id = ?15",
+         SET order_code = ?1, order_date = ?2, due_date = ?3, model_code = ?4, color = ?5, color_hex = ?6, is_done = ?7, payment_status = ?8, unit_price = ?9, subtotal_amount = ?10, vat_rate = ?11, total_amount = ?12, paid_amount = ?13, notes = ?14, updated_at = ?15
+         WHERE id = ?16",
         params![
             order_code,
             order_date,
+            due_date,
             model_code,
             color,
             color_hex,
@@ -834,9 +857,9 @@ pub fn update_order_lot(conn: &mut Connection, input: UpdateLotInput) -> AppResu
 
 pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppResult<()> {
     let ts = now_iso();
-    let current: Option<(i64, String, String, String, i64, i64, i64, i64, i64, String)> = conn
+    let current: Option<(String, i64, String, String, String, i64, i64, i64, i64, i64, String)> = conn
         .query_row(
-            "SELECT is_done, payment_status, color, color_hex, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
+            "SELECT due_date, is_done, payment_status, color, color_hex, unit_price, subtotal_amount, vat_rate, total_amount, paid_amount, notes FROM order_lots WHERE id = ?1",
             params![input.id],
             |r| {
                 Ok((
@@ -850,12 +873,14 @@ pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppRes
                     r.get(7)?,
                     r.get(8)?,
                     r.get(9)?,
+                    r.get(10)?,
                 ))
             },
         )
         .optional()?;
 
     let (
+        cur_due_date,
         cur_done,
         cur_pay,
         cur_color,
@@ -868,6 +893,10 @@ pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppRes
         cur_notes,
     ) = current.ok_or_else(|| AppError::NotFound("Không tìm thấy lô đặt hàng.".to_string()))?;
 
+    let next_due_date = match input.due_date {
+        Some(raw) => norm_optional_date(&raw)?,
+        None => cur_due_date,
+    };
     let next_done = input.is_done.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_done);
     let next_pay = input.payment_status.unwrap_or(cur_pay);
     let color_hex_changed = input.color_hex.is_some();
@@ -914,9 +943,10 @@ pub fn patch_lot_status(conn: &Connection, input: PatchLotStatusInput) -> AppRes
 
     conn.execute(
         "UPDATE order_lots
-         SET is_done = ?1, payment_status = ?2, color_hex = ?3, unit_price = ?4, subtotal_amount = ?5, vat_rate = ?6, total_amount = ?7, paid_amount = ?8, notes = ?9, updated_at = ?10
-         WHERE id = ?11",
+         SET due_date = ?1, is_done = ?2, payment_status = ?3, color_hex = ?4, unit_price = ?5, subtotal_amount = ?6, vat_rate = ?7, total_amount = ?8, paid_amount = ?9, notes = ?10, updated_at = ?11
+         WHERE id = ?12",
         params![
+            next_due_date,
             next_done,
             next_pay,
             next_color_hex,

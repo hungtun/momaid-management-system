@@ -67,6 +67,8 @@ export const api = {
   installUpdate: (url: string, totalBytes: number | null) =>
     localApi.installUpdate(url, totalBytes),
   openExternalUrl: (url: string) => localApi.openExternalUrl(url),
+  sendNativeNotification: (title: string, body: string) =>
+    localApi.sendNativeNotification(title, body),
 
   /* Expenses Module */
   listExpenses: () => backend().listExpenses(),

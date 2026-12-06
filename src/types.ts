@@ -22,6 +22,7 @@ export interface OrderLotDto {
   id: number;
   orderCode: string;
   orderDate: string;
+  dueDate: string;
   modelCode: string;
   color: string;
   colorHex: string;
@@ -174,6 +175,7 @@ export interface CreateLotItemInput {
   modelCode: string;
   color: string;
   colorHex: string;
+  dueDate?: string;
   paymentStatus: PaymentStatus;
   unitPrice: number;
   subtotalAmount: number;
@@ -187,6 +189,7 @@ export interface CreateLotItemInput {
 export interface CreateBatchOrderInput {
   orderCode: string;
   orderDate: string;
+  dueDate?: string;
   items: CreateLotItemInput[];
 }
 
@@ -194,6 +197,7 @@ export interface UpdateLotInput {
   id: number;
   orderCode: string;
   orderDate: string;
+  dueDate: string;
   modelCode: string;
   color: string;
   colorHex: string;
@@ -210,6 +214,7 @@ export interface UpdateLotInput {
 
 export interface PatchLotStatusInput {
   id: number;
+  dueDate?: string;
   isDone?: boolean;
   paymentStatus?: PaymentStatus;
   colorHex?: string;

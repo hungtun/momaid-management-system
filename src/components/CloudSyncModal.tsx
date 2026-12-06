@@ -29,6 +29,7 @@ import { LiquidSegmented, SpecularButton } from "./LiquidPrimitives";
 
 interface CloudSyncModalProps {
   open: boolean;
+  embedded?: boolean;
   userEmail: string | null;
   backendMode: BackendMode;
   onClose: () => void;
@@ -55,6 +56,7 @@ function extractHost(url: string): string {
 
 export function CloudSyncModal({
   open,
+  embedded = false,
   userEmail,
   backendMode,
   onClose,
@@ -285,49 +287,9 @@ export function CloudSyncModal({
   const localTotal = counts ? counts.localLots + counts.localExpenses : 0;
   const isOnlineCloud = Boolean(config && userEmail && backendMode === "cloud");
 
-  return (
-    <div className="backdrop-center">
-      <button
-        type="button"
-        className="backdrop-scrim"
-        aria-label="Đóng hộp thoại đồng bộ Cloud"
-        onClick={() => {
-          if (!isLocked) onClose();
-        }}
-      />
-      <div
-        className="glass-modal modal-card modal-card-sm"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Đồng bộ Cloud Supabase"
-      >
-        <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {isOnlineCloud ? (
-              <Cloud size={20} style={{ color: "var(--green)" }} />
-            ) : (
-              <CloudOff size={20} style={{ color: "var(--text-tertiary)" }} />
-            )}
-            <div>
-              <h2 style={{ margin: 0, fontSize: "17px" }}>Đồng bộ Cloud (Supabase)</h2>
-              <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-                Chia sẻ dữ liệu đặt xưởng, chi phí &amp; hóa đơn giữa nhiều máy
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label="Đóng"
-            disabled={isLocked}
-            onClick={onClose}
-          >
-            <X size={17} />
-          </button>
-        </div>
-
-        <div className="modal-body">
-          {error ? <div className="error-banner">{error}</div> : null}
+  const bodyContent = (
+    <div className={embedded ? "settings-embedded-body" : "modal-body"}>
+      {error ? <div className="error-banner">{error}</div> : null}
 
           {/* STATE 1: Not Configured */}
           {!config ? (
@@ -419,7 +381,7 @@ export function CloudSyncModal({
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", paddingTop: "2px" }}>
-                <SpecularButton onClick={onClose}>Để sau</SpecularButton>
+                {!embedded ? <SpecularButton onClick={onClose}>Để sau</SpecularButton> : null}
                 <SpecularButton type="submit" variant="primary">
                   Lưu kết nối
                 </SpecularButton>
@@ -484,9 +446,11 @@ export function CloudSyncModal({
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", paddingTop: "2px" }}>
-                <SpecularButton disabled={isLocked} onClick={onClose}>
-                  Đóng
-                </SpecularButton>
+                {!embedded ? (
+                  <SpecularButton disabled={isLocked} onClick={onClose}>
+                    Đóng
+                  </SpecularButton>
+                ) : null}
                 <SpecularButton type="submit" variant="primary" disabled={isLocked}>
                   {busy ? "Đang đăng nhập..." : "Đăng nhập & Đồng bộ"}
                 </SpecularButton>
@@ -618,9 +582,75 @@ export function CloudSyncModal({
                   </SpecularButton>
                 </div>
               </div>
+              {embedded ? (
+                <div className="cloud-embedded-actions">
+                  <SpecularButton
+                    variant="danger-ghost"
+                    disabled={isLocked}
+                    onClick={() => void handleSignOut()}
+                  >
+                    <LogOut size={14} />
+                    <span>Đăng xuất</span>
+                  </SpecularButton>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={isLocked}
+                    onClick={() => void handleResetProject()}
+                  >
+                    Đổi dự án
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
+    </div>
+  );
+
+  if (embedded) return bodyContent;
+
+  return (
+    <div className="backdrop-center">
+      <button
+        type="button"
+        className="backdrop-scrim"
+        aria-label="Đóng hộp thoại đồng bộ Cloud"
+        onClick={() => {
+          if (!isLocked) onClose();
+        }}
+      />
+      <div
+        className="glass-modal modal-card modal-card-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Đồng bộ Cloud Supabase"
+      >
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {isOnlineCloud ? (
+              <Cloud size={20} style={{ color: "var(--green)" }} />
+            ) : (
+              <CloudOff size={20} style={{ color: "var(--text-tertiary)" }} />
+            )}
+            <div>
+              <h2 style={{ margin: 0, fontSize: "17px" }}>Đồng bộ Cloud (Supabase)</h2>
+              <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+                Chia sẻ dữ liệu đặt xưởng, chi phí &amp; hóa đơn giữa nhiều máy
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label="Đóng"
+            disabled={isLocked}
+            onClick={onClose}
+          >
+            <X size={17} />
+          </button>
         </div>
+
+        {bodyContent}
 
         {config && userEmail ? (
           <div className="modal-footer">

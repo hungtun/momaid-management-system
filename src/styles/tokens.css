@@ -24,6 +24,15 @@
   --specular-top: inset 0 1px 0 rgba(255, 253, 248, 0.92);
   --specular-rim: inset 0 0 0 1px rgba(255, 252, 245, 0.5);
 
+  /* Grouped Parent vs Child Row Hierarchy */
+  --group-row-bg: rgba(92, 98, 52, 0.13);
+  --group-row-bg-hover: rgba(92, 98, 52, 0.19);
+  --group-row-border: rgba(92, 98, 52, 0.28);
+  --child-row-bg: rgba(255, 253, 249, 0.8);
+  --child-row-bg-hover: rgba(92, 98, 52, 0.055);
+  --child-row-border: rgba(92, 98, 52, 0.09);
+  --child-row-guide: rgba(92, 98, 52, 0.24);
+
   /* Brand Accent: Mơmaid Olive (#5c6234) + Cream (#eddbcc) */
   --accent: #5c6234;
   --accent-hover: #4b5029;
@@ -82,6 +91,14 @@
   --specular-top: inset 0 1px 0 rgba(237, 219, 204, 0.15);
   --specular-rim: inset 0 0 0 1px rgba(237, 219, 204, 0.09);
 
+  --group-row-bg: rgba(92, 98, 52, 0.36);
+  --group-row-bg-hover: rgba(114, 122, 66, 0.46);
+  --group-row-border: rgba(168, 177, 106, 0.34);
+  --child-row-bg: rgba(14, 17, 10, 0.62);
+  --child-row-bg-hover: rgba(237, 219, 204, 0.06);
+  --child-row-border: rgba(237, 219, 204, 0.07);
+  --child-row-guide: rgba(168, 177, 106, 0.24);
+
   --accent: #a8b16a;
   --accent-hover: #bac37e;
   --accent-soft: rgba(237, 219, 204, 0.14);
@@ -122,6 +139,14 @@
     --border-glass: rgba(237, 219, 204, 0.2);
     --specular-top: inset 0 1px 0 rgba(237, 219, 204, 0.15);
     --specular-rim: inset 0 0 0 1px rgba(237, 219, 204, 0.09);
+
+    --group-row-bg: rgba(92, 98, 52, 0.36);
+    --group-row-bg-hover: rgba(114, 122, 66, 0.46);
+    --group-row-border: rgba(168, 177, 106, 0.34);
+    --child-row-bg: rgba(14, 17, 10, 0.62);
+    --child-row-bg-hover: rgba(237, 219, 204, 0.06);
+    --child-row-border: rgba(237, 219, 204, 0.07);
+    --child-row-guide: rgba(168, 177, 106, 0.24);
 
     --accent: #a8b16a;
     --accent-hover: #bac37e;

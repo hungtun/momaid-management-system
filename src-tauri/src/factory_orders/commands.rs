@@ -336,3 +336,34 @@ pub fn delete_saved_model(state: State<'_, DbState>, id: i64) -> Result<(), Stri
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
     repository::delete_saved_model(&conn, id).map_err(map_err)
 }
+
+#[tauri::command]
+pub fn send_native_notification(title: String, body: String) -> Result<(), String> {
+    let clean_title = title.replace(['\r', '\n'], " ").trim().to_string();
+    let clean_body = body.replace(['\r', '\n'], " ").trim().to_string();
+    if clean_title.is_empty() && clean_body.is_empty() {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display notification (item 2 of argv) with title (item 1 of argv) sound name \"Glass\"",
+                "-e",
+                "end run",
+                "--",
+                &clean_title,
+                &clean_body,
+            ])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (clean_title, clean_body);
+    }
+    Ok(())
+}

@@ -134,10 +134,12 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
             CreateBatchOrderInput {
                 order_code: "mm42".to_string(),
                 order_date: "2026-12-03".to_string(),
+                due_date: "2026-12-15".to_string(),
                 items: vec![CreateLotItemInput {
                     model_code: "MMS".to_string(),
                     color: "Xanh bơ".to_string(),
                     color_hex: "2F6F4E".to_string(),
+                    due_date: String::new(),
                     payment_status: "deposited".to_string(),
                     unit_price: 120_000,
                     subtotal_amount: 0,
@@ -193,6 +195,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
 
         let lots = repository::list_order_lots(&conn).expect("list");
         let lot = lots.iter().find(|l| l.id == lot_id).unwrap();
+        assert_eq!(lot.due_date, "2026-12-15");
         assert_eq!(lot.total_ordered, 50);
         assert_eq!(lot.total_received, 15);
         assert_eq!(lot.total_remaining, 35);
@@ -252,7 +255,8 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         let orders_bytes = std::fs::read(&orders_csv_path).unwrap();
         assert_eq!(&orders_bytes[0..3], &[0xEF, 0xBB, 0xBF]);
         let orders_text = String::from_utf8_lossy(&orders_bytes);
-        assert!(orders_text.contains("Ngày đặt,Mã đặt,Mẫu"));
+        assert!(orders_text.contains("Ngày đặt,Ngày hẹn trả,Mã đặt,Mẫu"));
+        assert!(orders_text.contains("15/12/2026"));
         assert!(orders_text.contains("Đơn giá,Tiền hàng,VAT,Tổng tiền (VAT),Đã thanh toán,Còn nợ"));
         assert!(orders_text.contains("6480000"));
 
@@ -291,6 +295,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         init_schema(&conn).expect("migrate legacy schema");
         let lots = repository::list_order_lots(&conn).expect("list migrated");
         assert_eq!(lots.len(), 1);
+        assert_eq!(lots[0].due_date, "");
         assert_eq!(lots[0].total_amount, 0);
         assert_eq!(lots[0].paid_amount, 0);
         assert_eq!(lots[0].remaining_amount, 0);
@@ -300,6 +305,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
             &mut conn,
             PatchLotStatusInput {
                 id: lots[0].id,
+                due_date: Some("2026-12-20".to_string()),
                 is_done: None,
                 payment_status: Some("paid".to_string()),
                 color_hex: Some("#A3483B".to_string()),
@@ -314,6 +320,7 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         .expect("patch lot amounts");
 
         let updated = repository::list_order_lots(&conn).expect("list updated");
+        assert_eq!(updated[0].due_date, "2026-12-20");
         assert_eq!(updated[0].payment_status, "paid");
         assert_eq!(updated[0].color_hex, "#a3483b");
         assert_eq!(updated[0].subtotal_amount, 3_000_000);
@@ -321,6 +328,25 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
         assert_eq!(updated[0].total_amount, 3_240_000);
         assert_eq!(updated[0].paid_amount, 3_240_000);
         assert_eq!(updated[0].remaining_amount, 0);
+
+        repository::patch_lot_status(
+            &mut conn,
+            PatchLotStatusInput {
+                id: lots[0].id,
+                due_date: Some(String::new()),
+                is_done: None,
+                payment_status: None,
+                color_hex: None,
+                unit_price: None,
+                subtotal_amount: None,
+                vat_rate: None,
+                total_amount: None,
+                paid_amount: None,
+                notes: None,
+            },
+        )
+        .expect("clear due_date");
+        assert_eq!(repository::list_order_lots(&conn).unwrap()[0].due_date, "");
     }
 
     #[test]
@@ -357,10 +383,12 @@ KLW,Đen,S,mm33,1,,,Chuyển kho";
             CreateBatchOrderInput {
                 order_code: "mm50".to_string(),
                 order_date: "2026-12-03".to_string(),
+                due_date: String::new(),
                 items: vec![CreateLotItemInput {
                     model_code: "blz01".to_string(),
                     color: "Be sữa".to_string(),
                     color_hex: "#e8dcc8".to_string(),
+                    due_date: String::new(),
                     payment_status: "unpaid".to_string(),
                     unit_price: 210_000,
                     subtotal_amount: 0,

@@ -32,6 +32,7 @@ interface EditLotModalProps {
 export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLotModalProps) {
   const [orderCode, setOrderCode] = useState("");
   const [orderDate, setOrderDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [modelCode, setModelCode] = useState("");
   const [color, setColor] = useState("");
   const [colorHex, setColorHex] = useState("");
@@ -51,6 +52,7 @@ export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLo
     setError(null);
     setOrderCode(lot.orderCode);
     setOrderDate(lot.orderDate);
+    setDueDate(lot.dueDate);
     setModelCode(lot.modelCode);
     setColor(lot.color);
     setColorHex(lot.colorHex);
@@ -97,6 +99,7 @@ export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLo
         id: lot.id,
         orderCode,
         orderDate,
+        dueDate,
         modelCode,
         color,
         colorHex,
@@ -147,7 +150,7 @@ export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLo
         <div className="modal-body">
           {error ? <div className="error-banner">{error}</div> : null}
 
-          <div className="form-grid-2">
+          <div className="form-grid-3">
             <div className="field-group">
               <label className="field-label" htmlFor="edit-code">
                 Mã đặt
@@ -172,6 +175,18 @@ export function EditLotModal({ lot, options, onClose, onSaved, onToast }: EditLo
                 value={orderDate}
                 onChange={(e) => setOrderDate(e.target.value)}
                 required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-due-date">
+                Ngày hẹn trả (tuỳ chọn)
+              </label>
+              <input
+                id="edit-due-date"
+                type="date"
+                className="input-field"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
               />
             </div>
           </div>

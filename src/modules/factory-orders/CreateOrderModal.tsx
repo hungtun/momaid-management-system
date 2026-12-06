@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto, CreateLotItemInput, PaymentStatus } from "../../types";
@@ -11,6 +11,7 @@ import {
   calcVatTotals,
   formatNumber,
   formatVnd,
+  nextMmOrderCode,
   parseVndInput,
   todayIso,
 } from "../../utils/format";
@@ -74,19 +75,39 @@ export function CreateOrderModal({
 }: CreateOrderModalProps) {
   const [orderCode, setOrderCode] = useState("");
   const [orderDate, setOrderDate] = useState(todayIso());
+  const [dueDate, setDueDate] = useState("");
   const [items, setItems] = useState<CreateLotItemInput[]>([emptyItem()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const codeEditedRef = useRef(false);
+  const orderCodesRef = useRef(options.orderCodes);
+  orderCodesRef.current = options.orderCodes;
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    codeEditedRef.current = false;
     setError(null);
     setOrderDate(todayIso());
+    setDueDate("");
     setItems([emptyItem()]);
+    const fallbackCode = nextMmOrderCode(orderCodesRef.current);
+    setOrderCode(fallbackCode);
     api
       .getNextOrderCode()
-      .then((next) => setOrderCode(next))
-      .catch(() => setOrderCode("mm1"));
+      .then((next) => {
+        if (!cancelled && !codeEditedRef.current) {
+          setOrderCode(next);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && !codeEditedRef.current) {
+          setOrderCode(fallbackCode);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   const recentModels = useMemo(
@@ -133,6 +154,7 @@ export function CreateOrderModal({
       const ids = await api.createBatchOrder({
         orderCode,
         orderDate,
+        dueDate,
         items,
       });
       await onSaved();
@@ -175,7 +197,7 @@ export function CreateOrderModal({
         <div className="modal-body">
           {error ? <div className="error-banner">{error}</div> : null}
 
-          <div className="form-grid-2">
+          <div className="form-grid-3">
             <div className="field-group">
               <label className="field-label" htmlFor="create-order-code">
                 Mã đặt
@@ -186,7 +208,10 @@ export function CreateOrderModal({
                 list="order-codes-list"
                 className="input-field"
                 value={orderCode}
-                onChange={(e) => setOrderCode(e.target.value)}
+                onChange={(e) => {
+                  codeEditedRef.current = true;
+                  setOrderCode(e.target.value);
+                }}
                 required
               />
               <datalist id="order-codes-list">
@@ -206,6 +231,18 @@ export function CreateOrderModal({
                 value={orderDate}
                 onChange={(e) => setOrderDate(e.target.value)}
                 required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="create-due-date">
+                Ngày hẹn trả (tuỳ chọn)
+              </label>
+              <input
+                id="create-due-date"
+                type="date"
+                className="input-field"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
               />
             </div>
           </div>

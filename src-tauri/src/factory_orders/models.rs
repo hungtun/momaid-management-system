@@ -24,6 +24,8 @@ pub struct OrderLotDto {
     pub id: i64,
     pub order_code: String,
     pub order_date: String,
+    #[serde(default)]
+    pub due_date: String,
     pub model_code: String,
     pub color: String,
     pub color_hex: String,
@@ -200,6 +202,8 @@ pub struct CreateLotItemInput {
     pub color: String,
     #[serde(default)]
     pub color_hex: String,
+    #[serde(default)]
+    pub due_date: String,
     pub payment_status: String,
     #[serde(default)]
     pub unit_price: i64,
@@ -220,6 +224,8 @@ pub struct CreateLotItemInput {
 pub struct CreateBatchOrderInput {
     pub order_code: String,
     pub order_date: String,
+    #[serde(default)]
+    pub due_date: String,
     pub items: Vec<CreateLotItemInput>,
 }
 
@@ -229,6 +235,8 @@ pub struct UpdateLotInput {
     pub id: i64,
     pub order_code: String,
     pub order_date: String,
+    #[serde(default)]
+    pub due_date: String,
     pub model_code: String,
     pub color: String,
     #[serde(default)]
@@ -253,6 +261,7 @@ pub struct UpdateLotInput {
 #[serde(rename_all = "camelCase")]
 pub struct PatchLotStatusInput {
     pub id: i64,
+    pub due_date: Option<String>,
     pub is_done: Option<bool>,
     pub payment_status: Option<String>,
     pub color_hex: Option<String>,

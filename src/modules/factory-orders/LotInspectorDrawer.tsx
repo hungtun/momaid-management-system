@@ -13,6 +13,7 @@ import {
   DEFAULT_VAT_RATE,
   calcVatTotals,
   colorSwatchHex,
+  dueDateStatus,
   formatDateVn,
   formatNumber,
   formatVnd,
@@ -95,10 +96,26 @@ export function LotInspectorDrawer({
   if (!lot) return null;
 
   const st = lotStatusInfo(lot);
+  const dueSt = dueDateStatus(lot);
   const pct =
     lot.totalOrdered > 0
       ? Math.min(100, Math.round((lot.totalReceived / lot.totalOrdered) * 100))
       : 0;
+
+  const handleDueDateChange = async (nextDue: string) => {
+    if (nextDue === lot.dueDate) return;
+    try {
+      await api.patchLotStatus({ id: lot.id, dueDate: nextDue });
+      await onRefresh();
+      onToast(
+        nextDue
+          ? `Đã đặt hẹn trả ${formatDateVn(nextDue)} cho lô ${lot.orderCode}`
+          : `Đã xóa ngày hẹn trả lô ${lot.orderCode}`,
+      );
+    } catch (err) {
+      onToast(`Lỗi lưu ngày hẹn trả: ${String(err)}`);
+    }
+  };
 
   const handleToggleDone = async () => {
     try {
@@ -276,7 +293,9 @@ export function LotInspectorDrawer({
               </strong>
             </div>
             <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Ngày đặt: {formatDateVn(lot.orderDate)} · Cập nhật {lot.receivingCount} phiếu nhập
+              Ngày đặt: {formatDateVn(lot.orderDate)}
+              {lot.dueDate ? ` · Hẹn trả: ${formatDateVn(lot.dueDate)}` : ""} · Cập nhật{" "}
+              {lot.receivingCount} phiếu nhập
             </span>
           </div>
           <button
@@ -304,6 +323,50 @@ export function LotInspectorDrawer({
                 data-complete={lot.totalRemaining <= 0 && !lot.hasSizeImbalance}
                 style={{ width: `${pct}%` }}
               />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                padding: "8px 10px",
+                borderRadius: "var(--radius-md)",
+                border: "1px solid var(--border-hairline)",
+                background: "var(--bg-input)",
+              }}
+            >
+              <label
+                htmlFor="drawer-due-date"
+                style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--text-secondary)", whiteSpace: "nowrap" }}
+              >
+                Ngày hẹn trả
+              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                {dueSt ? <span className={dueSt.badgeClass}>{dueSt.label}</span> : null}
+                <input
+                  id="drawer-due-date"
+                  type="date"
+                  className="input-field"
+                  aria-label="Ngày hẹn trả hàng"
+                  style={{ height: "28px", fontSize: "12.5px", width: "136px" }}
+                  value={lot.dueDate}
+                  onChange={(e) => void handleDueDateChange(e.target.value)}
+                />
+                {lot.dueDate ? (
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label="Xóa ngày hẹn trả"
+                    title="Xóa ngày hẹn trả"
+                    style={{ width: "24px", height: "24px" }}
+                    onClick={() => void handleDueDateChange("")}
+                  >
+                    <X size={13} />
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
 

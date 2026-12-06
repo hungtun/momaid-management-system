@@ -44,6 +44,7 @@ pub fn init_schema(conn: &Connection) -> AppResult<()> {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_code TEXT NOT NULL,
             order_date TEXT NOT NULL,
+            due_date TEXT NOT NULL DEFAULT '',
             model_code TEXT NOT NULL,
             color TEXT NOT NULL,
             color_hex TEXT NOT NULL DEFAULT '',
@@ -242,6 +243,7 @@ fn ensure_order_lot_columns(conn: &Connection) -> AppResult<()> {
         .collect::<Result<_, _>>()?;
 
     for (col, spec) in [
+        ("due_date", "TEXT NOT NULL DEFAULT ''"),
         ("color_hex", "TEXT NOT NULL DEFAULT ''"),
         ("unit_price", "INTEGER NOT NULL DEFAULT 0"),
         ("subtotal_amount", "INTEGER NOT NULL DEFAULT 0"),
@@ -254,6 +256,7 @@ fn ensure_order_lot_columns(conn: &Connection) -> AppResult<()> {
             conn.execute_batch(&sql)?;
         }
     }
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_order_lots_due_date ON order_lots(due_date);")?;
     Ok(())
 }
 

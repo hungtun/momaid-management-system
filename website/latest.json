@@ -1,18 +1,18 @@
 {
-  "version": "0.3.0",
-  "tag_name": "v0.3.0",
-  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.3.0",
-  "notes": "- Hỗ trợ đồng bộ Cloud thời gian thực (Supabase Postgres + Auth + Storage + Realtime) cho nhiều máy Mac dùng chung dữ liệu Đặt xưởng, Nhập hàng, Chi phí chi nhánh và Ảnh/PDF hóa đơn.\n- Giữ chế độ dự phòng Offline SQLite, chuyển đổi linh hoạt ngay trong hộp thoại Đồng bộ Cloud ở chân sidebar.\n- Bảo mật cho repo công khai: URL & Key lưu cục bộ trên từng máy, hỗ trợ Chép / Dán mã cấu hình nhóm 1 dòng (MOMAID-SYNC:...) và RLS khóa chặt chỉ cho tài khoản nội bộ đã đăng nhập.\n- Công cụ Đẩy dữ liệu Offline lên Supabase 1 chạm (kèm upload toàn bộ ảnh hóa đơn và xác nhận 2 bước chống trùng lặp).\n- Kèm sẵn supabase/schema.sql và hướng dẫn cài đặt tiếng Việt 3 phút (supabase/SETUP_GUIDE.md).",
+  "version": "0.4.0",
+  "tag_name": "v0.4.0",
+  "html_url": "https://github.com/hungtun/momaid-management-system/releases/tag/v0.4.0",
+  "notes": "- Gộp nhóm theo mã đặt đơn ở tab Đặt hàng (chỉ giữ 1 nút Nhập đơn duy nhất trên dòng đơn tổng) và gộp theo từng lần nhập ở tab Nhập hàng, tách bạch màu sắc rõ ràng giữa đơn tổng và chi tiết đơn (Sáng/Tối).\n- Gom toàn bộ Thiết lập (Bảng màu, Thư viện mẫu, Chi nhánh, Hạng mục, Người chi, Ngân sách, Đồng bộ Cloud, Nhắc hẹn trả) vào 1 nút Thiết lập duy nhất trên sidebar.\n- Thêm cột Ngày hẹn trả hàng (SQLite, Supabase, xuất Excel/CSV), bộ lọc Đến hẹn, sắp xếp Hẹn trả gần nhất, chuông nhắc việc trên header và thông báo hệ thống macOS tự động mỗi ngày.\n- Sửa sinh mã đặt mặc định trên Cloud thành mm+số tăng dần đồng nhất với SQLite và sửa quyền kéo di chuyển cửa sổ macOS.",
   "assets": [
     {
-      "name": "Momaid_0.3.0_aarch64.dmg",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.3.0/Momaid_0.3.0_aarch64.dmg",
-      "size": 5052611
+      "name": "Momaid_0.4.0_aarch64.dmg",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.4.0/Momaid_0.4.0_aarch64.dmg",
+      "size": 5058382
     },
     {
-      "name": "Momaid_0.3.0_aarch64.zip",
-      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.3.0/Momaid_0.3.0_aarch64.zip",
-      "size": 4968910
+      "name": "Momaid_0.4.0_aarch64.zip",
+      "browser_download_url": "https://github.com/hungtun/momaid-management-system/releases/download/v0.4.0/Momaid_0.4.0_aarch64.zip",
+      "size": 4976788
     }
   ]
 }

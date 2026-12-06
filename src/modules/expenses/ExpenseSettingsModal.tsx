@@ -10,6 +10,7 @@ interface ExpenseSettingsModalProps {
   open: boolean;
   options: ExpenseOptionsDto;
   initialTab?: SettingsTab;
+  embedded?: boolean;
   defaultType: ExpenseType;
   defaultBranch: string;
   defaultMonth: string;
@@ -24,6 +25,7 @@ export function ExpenseSettingsModal({
   open,
   options,
   initialTab = "budgets",
+  embedded = false,
   defaultType,
   defaultBranch,
   defaultMonth,
@@ -297,57 +299,26 @@ export function ExpenseSettingsModal({
     }
   };
 
-  return (
-    <div className="backdrop-center">
-      <button
-        type="button"
-        className="backdrop-scrim"
-        aria-label="Đóng thiết lập chi phí"
-        onClick={onClose}
-      />
-      <div
-        className="glass-modal modal-card modal-card-lg"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Thiết lập chi phí: Ngân sách, Hạng mục, Người chi, Chi nhánh"
-      >
-        <div className="modal-header">
-          <div>
-            <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <Settings2 size={17} />
-              <span>Thiết lập Chi phí</span>
-            </h2>
-            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Ngân sách dự toán, danh sách hạng mục màu RGB, người chi &amp; chi nhánh
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label="Đóng thiết lập chi phí"
-            onClick={onClose}
-          >
-            <X size={17} />
-          </button>
-        </div>
+  const bodyContent = (
+    <div className={embedded ? "settings-embedded-body" : "modal-body"}>
+      {!embedded ? (
+        <LiquidSegmented
+          ariaLabel="Chọn mục thiết lập"
+          value={tab}
+          onChange={(next) => {
+            setTab(next);
+            setError(null);
+          }}
+          options={[
+            { value: "budgets", label: "Ngân sách" },
+            { value: "categories", label: "Hạng mục" },
+            { value: "payers", label: "Người chi" },
+            { value: "branches", label: "Chi nhánh" },
+          ]}
+        />
+      ) : null}
 
-        <div className="modal-body">
-          <LiquidSegmented
-            ariaLabel="Chọn mục thiết lập"
-            value={tab}
-            onChange={(next) => {
-              setTab(next);
-              setError(null);
-            }}
-            options={[
-              { value: "budgets", label: "Ngân sách" },
-              { value: "categories", label: "Hạng mục" },
-              { value: "payers", label: "Người chi" },
-              { value: "branches", label: "Chi nhánh" },
-            ]}
-          />
-
-          {error ? <div className="error-banner">{error}</div> : null}
+      {error ? <div className="error-banner">{error}</div> : null}
 
           {tab === "budgets" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -715,7 +686,46 @@ export function ExpenseSettingsModal({
               ) : null}
             </div>
           ) : null}
+    </div>
+  );
+
+  if (embedded) return bodyContent;
+
+  return (
+    <div className="backdrop-center">
+      <button
+        type="button"
+        className="backdrop-scrim"
+        aria-label="Đóng thiết lập chi phí"
+        onClick={onClose}
+      />
+      <div
+        className="glass-modal modal-card modal-card-lg"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Thiết lập chi phí: Ngân sách, Hạng mục, Người chi, Chi nhánh"
+      >
+        <div className="modal-header">
+          <div>
+            <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Settings2 size={17} />
+              <span>Thiết lập Chi phí</span>
+            </h2>
+            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+              Ngân sách dự toán, danh sách hạng mục màu RGB, người chi &amp; chi nhánh
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label="Đóng thiết lập chi phí"
+            onClick={onClose}
+          >
+            <X size={17} />
+          </button>
         </div>
+
+        {bodyContent}
 
         <div className="modal-footer">
           <SpecularButton onClick={onClose}>Đóng</SpecularButton>

@@ -42,7 +42,7 @@ import type {
   UpsertSavedColorInput,
   UpsertSavedModelInput,
 } from "../types";
-import { calcVatTotals, normalizeHexColor, todayIso } from "../utils/format";
+import { calcVatTotals, nextMmOrderCode, normalizeHexColor, todayIso } from "../utils/format";
 import { localApi } from "./localApi";
 import { getSupabaseClient } from "./supabaseClient";
 
@@ -67,6 +67,44 @@ function mustSingle<T>(res: { data: T; error: { message: string } | null }): Non
     throw new Error("Không tìm thấy bản ghi trả về từ Supabase");
   }
   return res.data as NonNullable<T>;
+}
+
+const MISSING_DUE_DATE_HINT =
+  "Database Supabase chưa có cột ngày hẹn trả (due_date). Mở Supabase → SQL Editor và chạy: ALTER TABLE public.order_lots ADD COLUMN IF NOT EXISTS due_date TEXT NOT NULL DEFAULT '';";
+
+function isMissingDueDateCol(err: { message?: string } | null | undefined): boolean {
+  const m = (err?.message ?? "").toLowerCase();
+  return m.includes("due_date") && (m.includes("schema cache") || m.includes("column"));
+}
+
+async function insertLotRowWithFallback(
+  client: SupabaseClient,
+  payload: Record<string, unknown>,
+): Promise<{ id: number }> {
+  const res = await client.from("order_lots").insert(payload).select("id").single();
+  if (res.error && isMissingDueDateCol(res.error)) {
+    const due = String(payload.due_date ?? "").trim();
+    if (due) throw new Error(MISSING_DUE_DATE_HINT);
+    const { due_date: _omit, ...withoutDue } = payload;
+    return mustSingle(await client.from("order_lots").insert(withoutDue).select("id").single());
+  }
+  return mustSingle(res);
+}
+
+async function updateLotPatchWithFallback(
+  client: SupabaseClient,
+  lotId: number,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const res = await client.from("order_lots").update(patch).eq("id", lotId);
+  if (res.error && isMissingDueDateCol(res.error)) {
+    const due = String(patch.due_date ?? "").trim();
+    if (due) throw new Error(MISSING_DUE_DATE_HINT);
+    const { due_date: _omit, ...withoutDue } = patch;
+    must(await client.from("order_lots").update(withoutDue).eq("id", lotId));
+    return;
+  }
+  must(res);
 }
 
 function nowIso(): string {
@@ -174,6 +212,7 @@ interface RawLotRow {
   id: number;
   order_code: string;
   order_date: string;
+  due_date?: string | null;
   model_code: string;
   color: string;
   color_hex: string;
@@ -371,6 +410,7 @@ function assembleOrderLots(
       id,
       orderCode: l.order_code,
       orderDate: l.order_date,
+      dueDate: l.due_date ?? "",
       modelCode: l.model_code,
       color: l.color,
       colorHex: l.color_hex ?? "",
@@ -625,16 +665,14 @@ export const supabaseApi = {
 
   async getNextOrderCode(): Promise<string> {
     const client = requireClient();
-    const rows = must(await client.from("order_lots").select("order_code")) ?? [];
-    let maxNum = 0;
-    for (const r of rows as Array<{ order_code: string }>) {
-      const m = r.order_code.match(/\d+/);
-      if (m) {
-        const n = Number.parseInt(m[0], 10);
-        if (Number.isFinite(n) && n > maxNum) maxNum = n;
-      }
-    }
-    return `Đ${maxNum + 1}`;
+    const rows =
+      must(
+        await client
+          .from("order_lots")
+          .select("order_code")
+          .order("id", { ascending: false }),
+      ) ?? [];
+    return nextMmOrderCode((rows as Array<{ order_code: string }>).map((r) => r.order_code));
   },
 
   async getCatalogOptions(): Promise<CatalogOptionsDto> {
@@ -742,30 +780,26 @@ export const supabaseApi = {
       const { totalAmount } = calcVatTotals(subtotal, vatRate);
       const paidAmount = Math.max(0, Math.round(item.paidAmount ?? 0));
       const cleanHex = normalizeHexColor(item.colorHex);
+      const dueDate = (item.dueDate ?? input.dueDate ?? "").trim();
 
-      const inserted = mustSingle(
-        await client
-          .from("order_lots")
-          .insert({
-            order_code: orderCode,
-            order_date: orderDate,
-            model_code: model,
-            color,
-            color_hex: cleanHex,
-            is_done: false,
-            payment_status: item.paymentStatus || "unpaid",
-            unit_price: unitPrice,
-            subtotal_amount: subtotal,
-            vat_rate: vatRate,
-            total_amount: totalAmount,
-            paid_amount: paidAmount,
-            notes: item.notes.trim(),
-            created_at: ts,
-            updated_at: ts,
-          })
-          .select("id")
-          .single(),
-      );
+      const inserted = await insertLotRowWithFallback(client, {
+        order_code: orderCode,
+        order_date: orderDate,
+        due_date: dueDate,
+        model_code: model,
+        color,
+        color_hex: cleanHex,
+        is_done: false,
+        payment_status: item.paymentStatus || "unpaid",
+        unit_price: unitPrice,
+        subtotal_amount: subtotal,
+        vat_rate: vatRate,
+        total_amount: totalAmount,
+        paid_amount: paidAmount,
+        notes: item.notes.trim(),
+        created_at: ts,
+        updated_at: ts,
+      });
 
       const lotId = Number(inserted.id);
       ids.push(lotId);
@@ -812,27 +846,23 @@ export const supabaseApi = {
     const cleanHex = normalizeHexColor(input.colorHex);
     const ts = nowIso();
 
-    must(
-      await client
-        .from("order_lots")
-        .update({
-          order_code: input.orderCode.trim(),
-          order_date: input.orderDate.trim(),
-          model_code: model,
-          color,
-          color_hex: cleanHex,
-          is_done: input.isDone,
-          payment_status: input.paymentStatus,
-          unit_price: unitPrice,
-          subtotal_amount: subtotal,
-          vat_rate: vatRate,
-          total_amount: totalAmount,
-          paid_amount: paidAmount,
-          notes: input.notes.trim(),
-          updated_at: ts,
-        })
-        .eq("id", input.id),
-    );
+    await updateLotPatchWithFallback(client, input.id, {
+      order_code: input.orderCode.trim(),
+      order_date: input.orderDate.trim(),
+      due_date: (input.dueDate ?? "").trim(),
+      model_code: model,
+      color,
+      color_hex: cleanHex,
+      is_done: input.isDone,
+      payment_status: input.paymentStatus,
+      unit_price: unitPrice,
+      subtotal_amount: subtotal,
+      vat_rate: vatRate,
+      total_amount: totalAmount,
+      paid_amount: paidAmount,
+      notes: input.notes.trim(),
+      updated_at: ts,
+    });
 
     must(await client.from("order_sizes").delete().eq("lot_id", input.id));
     if (validSizes.length > 0) {
@@ -869,6 +899,7 @@ export const supabaseApi = {
     ) as RawLotRow;
 
     const patch: Record<string, unknown> = { updated_at: nowIso() };
+    if (input.dueDate !== undefined) patch.due_date = input.dueDate.trim();
     if (input.isDone !== undefined) patch.is_done = input.isDone;
     if (input.paymentStatus !== undefined) patch.payment_status = input.paymentStatus;
     if (input.notes !== undefined) patch.notes = input.notes.trim();
@@ -909,7 +940,7 @@ export const supabaseApi = {
       patch.paid_amount = nextPaid;
     }
 
-    must(await client.from("order_lots").update(patch).eq("id", input.id));
+    await updateLotPatchWithFallback(client, input.id, patch);
     if (input.colorHex !== undefined && nextColorHex) {
       await autoSaveColor(client, cur.color, nextColorHex);
     }
@@ -1031,29 +1062,24 @@ export const supabaseApi = {
     const lotIdMap = new Map<number, number>();
     const ts = nowIso();
     for (const lot of snap.lots) {
-      const ins = mustSingle(
-        await client
-          .from("order_lots")
-          .insert({
-            order_code: lot.orderCode,
-            order_date: lot.orderDate,
-            model_code: lot.modelCode,
-            color: lot.color,
-            color_hex: lot.colorHex,
-            is_done: lot.isDone,
-            payment_status: lot.paymentStatus,
-            unit_price: lot.unitPrice,
-            subtotal_amount: lot.subtotalAmount,
-            vat_rate: lot.vatRate,
-            total_amount: lot.totalAmount,
-            paid_amount: lot.paidAmount,
-            notes: lot.notes,
-            created_at: ts,
-            updated_at: ts,
-          })
-          .select("id")
-          .single(),
-      );
+      const ins = await insertLotRowWithFallback(client, {
+        order_code: lot.orderCode,
+        order_date: lot.orderDate,
+        due_date: lot.dueDate ?? "",
+        model_code: lot.modelCode,
+        color: lot.color,
+        color_hex: lot.colorHex,
+        is_done: lot.isDone,
+        payment_status: lot.paymentStatus,
+        unit_price: lot.unitPrice,
+        subtotal_amount: lot.subtotalAmount,
+        vat_rate: lot.vatRate,
+        total_amount: lot.totalAmount,
+        paid_amount: lot.paidAmount,
+        notes: lot.notes,
+        created_at: ts,
+        updated_at: ts,
+      });
       const newLotId = Number(ins.id);
       lotIdMap.set(lot.id, newLotId);
 
@@ -2300,27 +2326,22 @@ export async function migrateLocalSqliteToSupabase(
   onProgress?.(`Đang tải lên ${lots.length} lô đặt hàng...`);
   const lotIdMap = new Map<number, number>();
   for (const lot of lots) {
-    const ins = mustSingle(
-      await client
-        .from("order_lots")
-        .insert({
-          order_code: lot.orderCode,
-          order_date: lot.orderDate,
-          model_code: lot.modelCode,
-          color: lot.color,
-          color_hex: lot.colorHex,
-          is_done: lot.isDone,
-          payment_status: lot.paymentStatus,
-          unit_price: lot.unitPrice,
-          subtotal_amount: lot.subtotalAmount,
-          vat_rate: lot.vatRate,
-          total_amount: lot.totalAmount,
-          paid_amount: lot.paidAmount,
-          notes: lot.notes,
-        })
-        .select("id")
-        .single(),
-    );
+    const ins = await insertLotRowWithFallback(client, {
+      order_code: lot.orderCode,
+      order_date: lot.orderDate,
+      due_date: lot.dueDate ?? "",
+      model_code: lot.modelCode,
+      color: lot.color,
+      color_hex: lot.colorHex,
+      is_done: lot.isDone,
+      payment_status: lot.paymentStatus,
+      unit_price: lot.unitPrice,
+      subtotal_amount: lot.subtotalAmount,
+      vat_rate: lot.vatRate,
+      total_amount: lot.totalAmount,
+      paid_amount: lot.paidAmount,
+      notes: lot.notes,
+    });
     const newId = Number(ins.id);
     lotIdMap.set(lot.id, newId);
 
@@ -2342,16 +2363,22 @@ export async function migrateLocalSqliteToSupabase(
 
   onProgress?.(`Đang tải lên ${receiving.length} phiếu nhập hàng...`);
   if (receiving.length > 0) {
-    const recRows = receiving.map((r) => ({
-      lot_id: r.lotId !== null ? (lotIdMap.get(r.lotId) ?? null) : null,
-      order_code: r.orderCode,
-      model_code: r.modelCode,
-      color: r.color,
-      size: r.size,
-      qty_received: r.qtyReceived,
-      received_date: r.receivedDate,
-      notes: r.notes,
-    }));
+    const recRows = receiving.map((r) => {
+      const parsedCreated = r.createdAt ? new Date(r.createdAt) : null;
+      return {
+        lot_id: r.lotId !== null ? (lotIdMap.get(r.lotId) ?? null) : null,
+        order_code: r.orderCode,
+        model_code: r.modelCode,
+        color: r.color,
+        size: r.size,
+        qty_received: r.qtyReceived,
+        received_date: r.receivedDate,
+        notes: r.notes,
+        ...(parsedCreated && !Number.isNaN(parsedCreated.getTime())
+          ? { created_at: parsedCreated.toISOString() }
+          : {}),
+      };
+    });
     for (let i = 0; i < recRows.length; i += 200) {
       must(await client.from("receiving_entries").insert(recRows.slice(i, i + 200)));
     }

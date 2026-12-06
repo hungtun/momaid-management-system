@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownCircle,
-  Cloud,
-  CloudOff,
+  Bell,
   Download,
   FileUp,
   FolderOpen,
@@ -10,14 +9,15 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Settings2,
   Store,
   Sun,
   X,
 } from "lucide-react";
 import { api } from "./api";
 import logoUrl from "./assets/logo.png";
-import { CloudSyncModal } from "./components/CloudSyncModal";
 import { SpecularButton } from "./components/LiquidPrimitives";
+import { SettingsModal, type AppSettingsTab } from "./components/SettingsModal";
 import { UpdateModal } from "./components/UpdateModal";
 import {
   getBackendMode,
@@ -30,7 +30,6 @@ import {
 import { ALL_VIEWS, FACTORY_ORDER_VIEWS, type ViewId } from "./modules/registry";
 import { ExpenseInspectorDrawer } from "./modules/expenses/ExpenseInspectorDrawer";
 import { ExpenseModal } from "./modules/expenses/ExpenseModal";
-import { ExpenseSettingsModal, type SettingsTab } from "./modules/expenses/ExpenseSettingsModal";
 import { ExpensesView } from "./modules/expenses/ExpensesView";
 import { RecurringExpensesModal } from "./modules/expenses/RecurringExpensesModal";
 import { CreateOrderModal } from "./modules/factory-orders/CreateOrderModal";
@@ -38,9 +37,8 @@ import { EditLotModal } from "./modules/factory-orders/EditLotModal";
 import { EditReceiptModal } from "./modules/factory-orders/EditReceiptModal";
 import { ExportModal } from "./modules/factory-orders/ExportModal";
 import { ImportCsvModal } from "./modules/factory-orders/ImportCsvModal";
-import { LibraryModal } from "./modules/factory-orders/LibraryModal";
 import { LotInspectorDrawer } from "./modules/factory-orders/LotInspectorDrawer";
-import { OrdersView } from "./modules/factory-orders/OrdersView";
+import { OrdersView, type OrderStatusFilter } from "./modules/factory-orders/OrdersView";
 import { ReceiveStockModal } from "./modules/factory-orders/ReceiveStockModal";
 import { ReceivingView } from "./modules/factory-orders/ReceivingView";
 import type {
@@ -54,7 +52,15 @@ import type {
   ReceivingEntryDto,
   UpdateInfoDto,
 } from "./types";
-import { currentMonthIso } from "./utils/format";
+import {
+  computeDueAlerts,
+  getDueNotifPrefs,
+  markDailyDueAlertFired,
+  saveDueNotifPrefs,
+  shouldFireDailyDueAlert,
+  type DueNotificationPrefs,
+} from "./utils/dueNotifications";
+import { currentMonthIso, dueDateStatus, formatDateVn, todayIso } from "./utils/format";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -105,6 +111,7 @@ export function App() {
 
   const [orderSearch, setOrderSearch] = useState("");
   const [modelFilter, setModelFilter] = useState("all");
+  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>("all");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [inspectedLotId, setInspectedLotId] = useState<number | null>(null);
@@ -115,7 +122,6 @@ export function App() {
   const [editingReceipt, setEditingReceipt] = useState<ReceivingEntryDto | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
 
   // Expenses module state
   const [expenses, setExpenses] = useState<ExpenseDto[]>([]);
@@ -143,14 +149,11 @@ export function App() {
     branch: "Nha Trang",
     month: currentMonthIso(),
   });
-  const [expenseSettingsOpen, setExpenseSettingsOpen] = useState(false);
   const [expenseSettingsConfig, setExpenseSettingsConfig] = useState<{
-    tab: SettingsTab;
     type: ExpenseType;
     branch: string;
     month: string;
   }>({
-    tab: "budgets",
     type: "setup",
     branch: "Nha Trang",
     month: currentMonthIso(),
@@ -160,15 +163,24 @@ export function App() {
     label: string;
   }>({ ids: [], label: "" });
 
-  const [appVersion, setAppVersion] = useState("0.3.0");
+  const [appVersion, setAppVersion] = useState("0.4.0");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfoDto | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
   const [backendMode, setBackendModeState] = useState<BackendMode>(() => getBackendMode());
-  const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+
+  // Unified Settings Hub & Due-date Notifications
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<AppSettingsTab>("colors");
+  const [dueNotifPrefs, setDueNotifPrefs] = useState<DueNotificationPrefs>(() =>
+    getDueNotifPrefs(),
+  );
+  const [todayKey, setTodayKey] = useState(() => todayIso());
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
 
@@ -340,6 +352,79 @@ export function App() {
     return "monthly";
   }, [activeBranch, branchModeMap, expenses]);
 
+  const dueAlerts = useMemo(
+    () => computeDueAlerts(lots, dueNotifPrefs.remindBeforeDays, todayKey),
+    [lots, dueNotifPrefs.remindBeforeDays, todayKey],
+  );
+
+  // Refresh todayKey every 15 minutes so notifications update across midnight
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = todayIso();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    }, 15 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Outside click to close notification popover
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(ev.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [notifOpen]);
+
+  // Daily-deduplicated toast + native macOS notification when lots are due/overdue
+  useEffect(() => {
+    if (loading || !authReady || !dueNotifPrefs.enabled) return;
+    const urgentLots = [...dueAlerts.overdue, ...dueAlerts.dueToday];
+    if (urgentLots.length === 0) return;
+
+    const sig = [...urgentLots]
+      .sort((a, b) => a.id - b.id)
+      .map((l) => `${l.id}:${l.dueDate}`)
+      .join(",");
+    if (!shouldFireDailyDueAlert(todayKey, sig)) return;
+    markDailyDueAlertFired(todayKey, sig);
+
+    const parts: string[] = [];
+    if (dueAlerts.overdue.length > 0) parts.push(`${dueAlerts.overdue.length} lô quá hẹn trả`);
+    if (dueAlerts.dueToday.length > 0) parts.push(`${dueAlerts.dueToday.length} lô hẹn trả hôm nay`);
+    const sample = urgentLots
+      .slice(0, 3)
+      .map((l) => `${l.orderCode} (${l.modelCode})`)
+      .join(", ");
+    const summary = `${parts.join(" · ")}: ${sample}${urgentLots.length > 3 ? "..." : ""}`;
+
+    pushToast(`Nhắc hẹn trả hàng — ${summary}`);
+    if (dueNotifPrefs.nativeMacOs) {
+      void api.sendNativeNotification("Momaid · Nhắc hẹn trả hàng", summary).catch(() => {});
+    }
+  }, [loading, authReady, dueNotifPrefs, dueAlerts, todayKey, pushToast]);
+
+  const openSettings = useCallback(
+    (
+      tab: AppSettingsTab,
+      expenseCtx?: { type?: ExpenseType; branch?: string; month?: string },
+    ) => {
+      if (expenseCtx) {
+        setExpenseSettingsConfig((prev) => ({
+          type: expenseCtx.type ?? prev.type,
+          branch: expenseCtx.branch ?? prev.branch,
+          month: expenseCtx.month ?? prev.month,
+        }));
+      }
+      setSettingsTab(tab);
+      setSettingsOpen(true);
+      setNotifOpen(false);
+    },
+    [],
+  );
+
   // Global Cmd+K / Cmd+N / Escape shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -353,7 +438,7 @@ export function App() {
         }
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") {
         const hasOverlay =
-          libraryOpen ||
+          settingsOpen ||
           createOrderOpen ||
           receiveModalOpen ||
           editingLot !== null ||
@@ -361,11 +446,9 @@ export function App() {
           importOpen ||
           exportOpen ||
           updateModalOpen ||
-          cloudModalOpen ||
           expenseModalOpen ||
           editingExpense !== null ||
-          recurringOpen ||
-          expenseSettingsOpen;
+          recurringOpen;
         if (!hasOverlay) {
           e.preventDefault();
           if (activeView === "expenses") {
@@ -386,7 +469,8 @@ export function App() {
           }
         }
       } else if (e.key === "Escape") {
-        if (libraryOpen) setLibraryOpen(false);
+        if (notifOpen) setNotifOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
         else if (createOrderOpen) setCreateOrderOpen(false);
         else if (receiveModalOpen) setReceiveModalOpen(false);
         else if (editingLot) setEditingLot(null);
@@ -394,11 +478,9 @@ export function App() {
         else if (importOpen) setImportOpen(false);
         else if (exportOpen) setExportOpen(false);
         else if (updateModalOpen) setUpdateModalOpen(false);
-        else if (cloudModalOpen) setCloudModalOpen(false);
         else if (expenseModalOpen) setExpenseModalOpen(false);
         else if (editingExpense) setEditingExpense(null);
         else if (recurringOpen) setRecurringOpen(false);
-        else if (expenseSettingsOpen) setExpenseSettingsOpen(false);
         else if (inspectedLotId !== null) setInspectedLotId(null);
         else if (inspectedExpenseId !== null) setInspectedExpenseId(null);
       }
@@ -410,7 +492,8 @@ export function App() {
     activeBranch,
     activeExpenseMode,
     pushToast,
-    libraryOpen,
+    notifOpen,
+    settingsOpen,
     createOrderOpen,
     receiveModalOpen,
     editingLot,
@@ -418,11 +501,9 @@ export function App() {
     importOpen,
     exportOpen,
     updateModalOpen,
-    cloudModalOpen,
     expenseModalOpen,
     editingExpense,
     recurringOpen,
-    expenseSettingsOpen,
     inspectedLotId,
     inspectedExpenseId,
   ]);
@@ -501,17 +582,24 @@ export function App() {
       <aside className="sidebar" aria-label="Điều hướng chính">
         <div>
           <div className="sidebar-drag" data-tauri-drag-region />
-          <div className="brand-header" style={{ justifyContent: "flex-start", gap: "10px" }}>
+          <div
+            className="brand-header"
+            data-tauri-drag-region
+            style={{ justifyContent: "flex-start", gap: "10px" }}
+          >
             <img
               src={logoUrl}
               alt="Logo Momaid"
               width={32}
               height={32}
+              data-tauri-drag-region
               style={{ borderRadius: "8px", objectFit: "cover", flexShrink: 0 }}
             />
-            <div>
-              <div className="brand-title">Momaid</div>
-              <div className="brand-sub">
+            <div data-tauri-drag-region>
+              <div className="brand-title" data-tauri-drag-region>
+                Momaid
+              </div>
+              <div className="brand-sub" data-tauri-drag-region>
                 {cloudUserEmail && backendMode === "cloud"
                   ? "Đồng bộ Cloud Realtime"
                   : "Quản lý Shop Offline"}
@@ -556,15 +644,13 @@ export function App() {
               className="nav-section-add-btn"
               title="Thêm / Quản lý chi nhánh"
               aria-label="Thêm hoặc quản lý chi nhánh"
-              onClick={() => {
-                setExpenseSettingsConfig({
-                  tab: "branches",
+              onClick={() =>
+                openSettings("branches", {
                   type: activeExpenseMode,
                   branch: activeBranch?.name ?? "Nha Trang",
                   month: currentMonthIso(),
-                });
-                setExpenseSettingsOpen(true);
-              }}
+                })
+              }
             >
               <Plus size={13} />
             </button>
@@ -600,25 +686,29 @@ export function App() {
         <div className="sidebar-footer">
           <button
             type="button"
-            className="cloud-status-btn"
-            aria-label="Mở cài đặt đồng bộ Cloud Supabase"
-            onClick={() => setCloudModalOpen(true)}
+            className="settings-sidebar-btn"
+            aria-label="Mở Thiết lập hệ thống"
+            onClick={() =>
+              openSettings(
+                activeView === "expenses" ? "budgets" : "colors",
+                {
+                  type: activeExpenseMode,
+                  branch: activeBranch?.name ?? "Nha Trang",
+                  month: currentMonthIso(),
+                },
+              )
+            }
           >
-            <span
-              className="cloud-status-dot"
-              data-online={cloudUserEmail && backendMode === "cloud" ? "true" : "false"}
-            />
-            {cloudUserEmail && backendMode === "cloud" ? (
-              <Cloud size={13} style={{ flexShrink: 0, color: "var(--green)" }} />
-            ) : (
-              <CloudOff size={13} style={{ flexShrink: 0, color: "var(--text-tertiary)" }} />
-            )}
-            <span className="truncate" style={{ flex: 1, textAlign: "left" }}>
-              {cloudUserEmail && backendMode === "cloud"
-                ? `Cloud · ${cloudUserEmail.split("@")[0]}`
-                : cloudUserEmail
-                  ? "Offline · Đã đăng nhập"
-                  : "Offline · Kết nối Cloud"}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "7px", minWidth: 0 }}>
+              <Settings2 size={14} style={{ flexShrink: 0 }} />
+              <span>Thiết lập</span>
+            </span>
+            <span className="settings-sidebar-pill">
+              <span
+                className="cloud-status-dot"
+                data-online={cloudUserEmail && backendMode === "cloud" ? "true" : "false"}
+              />
+              <span>{cloudUserEmail && backendMode === "cloud" ? "Cloud" : "Offline"}</span>
             </span>
           </button>
           <div className="sidebar-actions">
@@ -676,12 +766,12 @@ export function App() {
       <main className="main-pane">
         <header className="main-header" data-tauri-drag-region>
           <div data-tauri-drag-region>
-            <h1 className="page-title">
+            <h1 className="page-title" data-tauri-drag-region>
               {activeView === "expenses" && activeBranch
                 ? `Chi phí · ${activeBranch.name}`
                 : activeViewMeta.label}
             </h1>
-            <p className="page-subtitle">
+            <p className="page-subtitle" data-tauri-drag-region>
               {activeView === "expenses" && activeBranch
                 ? activeExpenseMode === "monthly"
                   ? "Chi phí vận hành định kỳ hàng tháng & quyết toán hoàn ứng"
@@ -692,6 +782,122 @@ export function App() {
             </p>
           </div>
           <div className="main-header-actions">
+            <div className="notif-bell-wrap" ref={notifWrapRef}>
+              <button
+                type="button"
+                className="btn-glass notif-bell-btn"
+                aria-label="Thông báo hẹn trả hàng"
+                aria-expanded={notifOpen}
+                onClick={() => setNotifOpen((v) => !v)}
+              >
+                <Bell size={14} />
+                {dueAlerts.totalCount > 0 ? (
+                  <span
+                    className="notif-bell-badge tabular"
+                    data-urgency={
+                      dueAlerts.overdue.length > 0
+                        ? "overdue"
+                        : dueAlerts.dueToday.length > 0
+                          ? "today"
+                          : "soon"
+                    }
+                  >
+                    {dueAlerts.urgentCount > 0 ? dueAlerts.urgentCount : dueAlerts.totalCount}
+                  </span>
+                ) : null}
+              </button>
+
+              {notifOpen ? (
+                <div
+                  className="glass-modal notif-popover"
+                  role="dialog"
+                  aria-label="Lịch hẹn trả hàng"
+                >
+                  <div className="notif-popover-header">
+                    <strong style={{ fontSize: "13.5px" }}>Nhắc hẹn trả hàng</strong>
+                    <span className="tabular" style={{ fontSize: "11.5px", color: "var(--text-tertiary)" }}>
+                      {dueAlerts.totalCount} lô
+                    </span>
+                  </div>
+
+                  {dueAlerts.totalCount === 0 ? (
+                    <div style={{ padding: "20px 14px", textAlign: "center", fontSize: "12.5px", color: "var(--text-tertiary)" }}>
+                      Không có lô nào đến hẹn hoặc trễ hẹn trả.
+                    </div>
+                  ) : (
+                    <div className="notif-popover-list">
+                      {(
+                        [
+                          { title: "Quá hẹn trả", items: dueAlerts.overdue },
+                          { title: "Hẹn trả hôm nay", items: dueAlerts.dueToday },
+                          { title: "Sắp đến hẹn", items: dueAlerts.dueSoon },
+                        ] as const
+                      ).map((sec) =>
+                        sec.items.length > 0 ? (
+                          <div key={sec.title} className="notif-popover-section">
+                            <div className="nav-section-label" style={{ padding: "4px 8px" }}>
+                              {sec.title} ({sec.items.length})
+                            </div>
+                            {sec.items.map((lot) => {
+                              const st = dueDateStatus(lot, dueNotifPrefs.remindBeforeDays, todayKey);
+                              return (
+                                <button
+                                  key={lot.id}
+                                  type="button"
+                                  className="notif-popover-item"
+                                  onClick={() => {
+                                    setActiveView("orders");
+                                    setInspectedLotId(lot.id);
+                                    setNotifOpen(false);
+                                  }}
+                                >
+                                  <div style={{ minWidth: 0, textAlign: "left" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                      <span className="code-tag">{lot.orderCode}</span>
+                                      <strong className="truncate" style={{ fontSize: "12.5px" }}>
+                                        {lot.modelCode} · {lot.color}
+                                      </strong>
+                                    </div>
+                                    <div className="tabular" style={{ fontSize: "11.5px", color: "var(--text-tertiary)", marginTop: "2px" }}>
+                                      Hẹn {formatDateVn(lot.dueDate)} · Thiếu {lot.totalRemaining}c
+                                    </div>
+                                  </div>
+                                  {st ? <span className={st.badgeClass}>{st.label}</span> : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null,
+                      )}
+                    </div>
+                  )}
+
+                  <div className="notif-popover-footer">
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ height: "26px", padding: "0 8px", fontSize: "12px" }}
+                      onClick={() => {
+                        setActiveView("orders");
+                        setOrderStatusFilter("due_soon");
+                        setNotifOpen(false);
+                      }}
+                    >
+                      Lọc trong Đặt hàng
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ height: "26px", padding: "0 8px", fontSize: "12px" }}
+                      onClick={() => openSettings("notifications")}
+                    >
+                      Cài đặt
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             <SpecularButton onClick={() => setExportOpen(true)}>
               <Download size={14} />
               <span>Xuất Excel / CSV</span>
@@ -736,6 +942,10 @@ export function App() {
               onSearchChange={setOrderSearch}
               modelFilter={modelFilter}
               onModelFilterChange={setModelFilter}
+              statusFilter={orderStatusFilter}
+              onStatusFilterChange={setOrderStatusFilter}
+              remindBeforeDays={dueNotifPrefs.remindBeforeDays}
+              dueAlerts={dueAlerts}
               searchInputRef={searchInputRef}
               onSelectLot={(lot) => setInspectedLotId(lot.id)}
               onQuickReceive={(lot) => {
@@ -744,7 +954,6 @@ export function App() {
               }}
               onOpenCreateOrder={() => setCreateOrderOpen(true)}
               onOpenImportCsv={() => setImportOpen(true)}
-              onOpenLibrary={() => setLibraryOpen(true)}
             />
           ) : activeView === "receiving" ? (
             <ReceivingView
@@ -784,15 +993,13 @@ export function App() {
                 setRecurringDefaults(defaults);
                 setRecurringOpen(true);
               }}
-              onOpenSettings={(defaults) => {
-                setExpenseSettingsConfig({
-                  tab: defaults.tab ?? "budgets",
+              onOpenSettings={(defaults) =>
+                openSettings(defaults.tab ?? "budgets", {
                   type: defaults.type,
                   branch: defaults.branch,
                   month: defaults.month,
-                });
-                setExpenseSettingsOpen(true);
-              }}
+                })
+              }
               onFilterSnapshotChange={handleFilterSnapshotChange}
               onRefresh={refreshAll}
               onToast={pushToast}
@@ -802,15 +1009,13 @@ export function App() {
               <p style={{ margin: 0, fontWeight: 600 }}>Chưa có chi nhánh nào</p>
               <SpecularButton
                 variant="primary"
-                onClick={() => {
-                  setExpenseSettingsConfig({
-                    tab: "branches",
+                onClick={() =>
+                  openSettings("branches", {
                     type: "monthly",
                     branch: "Nha Trang",
                     month: currentMonthIso(),
-                  });
-                  setExpenseSettingsOpen(true);
-                }}
+                  })
+                }
               >
                 + Thêm chi nhánh
               </SpecularButton>
@@ -926,22 +1131,28 @@ export function App() {
         onToast={pushToast}
       />
 
-      <ExpenseSettingsModal
-        open={expenseSettingsOpen}
-        options={expenseOptions}
-        initialTab={expenseSettingsConfig.tab}
-        defaultType={expenseSettingsConfig.type}
-        defaultBranch={expenseSettingsConfig.branch}
-        defaultMonth={expenseSettingsConfig.month}
-        onClose={() => setExpenseSettingsOpen(false)}
-        onChanged={refreshAll}
-        onToast={pushToast}
-      />
-
-      <LibraryModal
-        open={libraryOpen}
-        options={options}
-        onClose={() => setLibraryOpen(false)}
+      <SettingsModal
+        open={settingsOpen}
+        activeTab={settingsTab}
+        onTabChange={setSettingsTab}
+        onClose={() => setSettingsOpen(false)}
+        catalogOptions={options}
+        expenseOptions={expenseOptions}
+        expenseDefaults={expenseSettingsConfig}
+        cloudUserEmail={cloudUserEmail}
+        backendMode={backendMode}
+        onAuthOrModeChanged={async () => {
+          await syncAuthState();
+          setInspectedLotId(null);
+          setInspectedExpenseId(null);
+          setLoading(true);
+          await refreshAll();
+        }}
+        dueNotifPrefs={dueNotifPrefs}
+        onDueNotifPrefsChange={(next) => {
+          setDueNotifPrefs(next);
+          saveDueNotifPrefs(next);
+        }}
         onRefresh={refreshAll}
         onToast={pushToast}
       />
@@ -950,21 +1161,6 @@ export function App() {
         open={updateModalOpen}
         info={updateInfo}
         onClose={() => setUpdateModalOpen(false)}
-      />
-
-      <CloudSyncModal
-        open={cloudModalOpen}
-        userEmail={cloudUserEmail}
-        backendMode={backendMode}
-        onClose={() => setCloudModalOpen(false)}
-        onAuthOrModeChanged={async () => {
-          await syncAuthState();
-          setInspectedLotId(null);
-          setInspectedExpenseId(null);
-          setLoading(true);
-          await refreshAll();
-        }}
-        onToast={pushToast}
       />
 
       {/* Toast Notifications */}

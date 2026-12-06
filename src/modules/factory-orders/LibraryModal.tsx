@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Palette, Plus, Settings2, Tag, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import type { CatalogOptionsDto } from "../../types";
@@ -8,21 +8,29 @@ import { formatNumber, formatVnd, parseVndInput } from "../../utils/format";
 interface LibraryModalProps {
   open: boolean;
   options: CatalogOptionsDto;
+  initialTab?: LibraryTab;
+  embedded?: boolean;
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-type LibraryTab = "colors" | "models";
+export type LibraryTab = "colors" | "models";
 
 export function LibraryModal({
   open,
   options,
+  initialTab = "colors",
+  embedded = false,
   onClose,
   onRefresh,
   onToast,
 }: LibraryModalProps) {
-  const [tab, setTab] = useState<LibraryTab>("colors");
+  const [tab, setTab] = useState<LibraryTab>(initialTab);
+
+  useEffect(() => {
+    if (open) setTab(initialTab);
+  }, [open, initialTab]);
 
   const [editingColorId, setEditingColorId] = useState<number | null>(null);
   const [colorName, setColorName] = useState("");
@@ -116,53 +124,9 @@ export function LibraryModal({
     }
   };
 
-  return (
-    <div className="backdrop-center">
-      <button
-        type="button"
-        className="backdrop-scrim"
-        aria-label="Đóng thư viện Mẫu & Màu"
-        onClick={onClose}
-      />
-      <div
-        className="glass-modal modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Thiết lập Đặt hàng: Mẫu & Bảng màu"
-      >
-        <div className="modal-header">
-          <div>
-            <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
-              <Settings2 size={17} />
-              <span>Thiết lập Đặt hàng</span>
-            </h2>
-            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-              Quản lý bảng màu RGB &amp; danh sách mẫu sản phẩm lưu offline
-            </span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <LiquidSegmented
-              ariaLabel="Chọn mục thư viện"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "colors", label: "Bảng màu", count: options.savedColors.length },
-                { value: "models", label: "Thư viện mẫu", count: options.savedModels.length },
-              ]}
-            />
-            <button
-              type="button"
-              className="btn-icon"
-              aria-label="Đóng hộp thoại thư viện"
-              onClick={onClose}
-            >
-              <X size={17} />
-            </button>
-          </div>
-        </div>
-
-        <div className="modal-body">
-          {tab === "colors" ? (
+  const bodyContent = (
+    <div className={embedded ? "settings-embedded-body" : "modal-body"}>
+      {tab === "colors" ? (
             <>
               <form
                 onSubmit={handleSaveColor}
@@ -383,11 +347,61 @@ export function LibraryModal({
               )}
             </>
           )}
+    </div>
+  );
+
+  if (embedded) return bodyContent;
+
+  return (
+    <div className="backdrop-center">
+      <button
+        type="button"
+        className="backdrop-scrim"
+        aria-label="Đóng thư viện Mẫu & Màu"
+        onClick={onClose}
+      />
+      <div
+        className="glass-modal modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Thiết lập Đặt hàng: Mẫu & Bảng màu"
+      >
+        <div className="modal-header">
+          <div>
+            <h2 style={{ margin: 0, fontSize: "17px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Settings2 size={17} />
+              <span>Thiết lập Đặt hàng</span>
+            </h2>
+            <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+              Quản lý bảng màu RGB &amp; danh sách mẫu sản phẩm
+            </span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <LiquidSegmented
+              ariaLabel="Chọn mục thư viện"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "colors", label: "Bảng màu", count: options.savedColors.length },
+                { value: "models", label: "Thư viện mẫu", count: options.savedModels.length },
+              ]}
+            />
+            <button
+              type="button"
+              className="btn-icon"
+              aria-label="Đóng hộp thoại thư viện"
+              onClick={onClose}
+            >
+              <X size={17} />
+            </button>
+          </div>
         </div>
+
+        {bodyContent}
 
         <div className="modal-footer">
           <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
-            Bấm vào 1 mục bất kỳ để sửa nhanh · Dữ liệu lưu trực tiếp trong SQLite
+            Bấm vào 1 mục bất kỳ để sửa nhanh
           </span>
           <SpecularButton onClick={onClose}>Đóng</SpecularButton>
         </div>
